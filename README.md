@@ -26,10 +26,10 @@ Para ejecutar la aplicación, sigue los siguientes pasos:
 docker-compose up
 ```
 
-Este comando iniciará los servicios definidos en el archivo docker-compose.yml (Redis, MySQL y la aplicación OpenECOE) en contenedores separados. También mapeará el puerto 8081 de tu máquina al puerto 80 de la aplicación.
+Este comando iniciará los servicios definidos en el archivo docker-compose.yml (Redis, MySQL y la aplicación OpenECOE) en contenedores separados. También mapeará el puerto 8081 de tu máquina al puerto 8443 (HTTPS) de la aplicación.
 
 
-2. Abre un navegador web y accede a la dirección `http://localhost:8081` para ver la aplicación en funcionamiento 
+2. Abre un navegador web y accede a la dirección `https://localhost:8081` para ver la aplicación en funcionamiento (el certificado es autofirmado: el navegador avisará la primera vez)
 
 > Puedes acceder con las siguientes credenciales:
 > - Usuario: ecoe@umh.es
@@ -48,8 +48,12 @@ version: '3'
 services:
   redis:
     image: redis:latest
+    ports:
+      - "6379:6379"
   db:
     image: mysql:latest
+    ports:
+      - "3306:3306"
     environment:
       MYSQL_ROOT_PASSWORD: openecoe_1234
       MYSQL_DATABASE: openECOE
@@ -67,7 +71,7 @@ services:
       dockerfile: Dockerfile
     image: openecoe/one-for-all:latest
     ports:
-      - 8081:80
+      - 8081:8443
     environment:
       OPENECOE_SECRET: eiQuain4_aelohKa3_giGh6Fai_reeTh6Ai_Aegeic6l_ekuigo0M_aeph6Qua_uuZaac5n
       OPENECOE_DB_HOST: db
@@ -87,9 +91,13 @@ services:
       ORGANIZATION: UMH
       ALEMBIC_UPGRADE: DO
 
-      # Configruación debug
+      # Configuración debug
       DEBUG: "False"
-      LOG_TO_STDOUT: "False"
+    # La imagen funciona sin root, sin capacidades y con el sistema de ficheros de solo lectura.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777", "/run/openecoe:uid=48,gid=48,mode=0700"]
     depends_on:
       redis:
         condition: service_started
@@ -97,13 +105,30 @@ services:
         condition: service_healthy
 ```
 
+## Cómo es la imagen
+
+- Parte de la imagen del API (`openecoe/api`, Python 3.15 sobre Debian 13) y le añade nginx, supervisord y la WebUI
+  (`openecoe/webui`).
+- **Sin root:** todo corre con el uid 48. Funciona con `--cap-drop ALL`, `--security-opt no-new-privileges` y el
+  sistema de ficheros de solo lectura, si `/tmp` y `/run/openecoe` son escribibles (por ejemplo, `tmpfs` con
+  `uid=48` en `/run/openecoe`, como en el `docker-compose.yml`).
+- **Solo HTTPS, en el 8443**, con un certificado autofirmado que se genera en cada arranque (la clave no va en la
+  imagen). El API, el cronómetro y las estadísticas de nginx solo escuchan dentro del contenedor.
+- **Procesos supervisados** (supervisord): nginx, API (gunicorn), cronómetro (gunicorn, websocket en `/socket.io`) y
+  worker de trabajos (RQ). Si uno se cae, se vuelve a arrancar; si no consigue arrancar, el contenedor termina con
+  error. Los logs salen por la salida estándar.
+- **Arranque** (`deploy/init.d`): comprueba las variables obligatorias, genera el certificado y la configuración de la
+  WebUI, aplica las migraciones y, la primera vez, crea la organización y el usuario administrador.
+- Estadísticas de nginx (`stub_status`) en `http://127.0.0.1:8099/nginx_status`, para la monitorización.
+- `/etc/os-release` lleva una línea `one-for-all builded <fecha> [<commit>] ...` (y otra del API) con las versiones.
+
 ## Configuración
 
 La aplicación se configura mediante variables de entorno. Puedes modificar estas variables para ajustar la configuración de la aplicación.
 
 Las siguientes variables de entorno están definidas en el archivo docker-compose.yml
 ### General
-- `OPENECOE_SECRET`: una clave secreta utilizada para firmar los tokens JWT utilizados en la autenticación.
+- `OPENECOE_SECRET` (**obligatoria**, al menos 32 caracteres): clave para firmar las cookies de sesión.
 - `OPENECOE_DB_HOST`: el nombre del host de la base de datos MySQL.
 - `OPENECOE_DB_PORT`: el puerto de la base de datos MySQL.
 - `OPENECOE_DB_USER`: el nombre de usuario para acceder a la base de datos MySQL.
@@ -112,16 +137,26 @@ Las siguientes variables de entorno están definidas en el archivo docker-compos
 - `OPENECOE_REDIS_HOST`: el nombre del host de Redis.
 - `OPENECOE_REDIS_PORT`: el puerto de Redis.
 - `OPENECOE_REDIS_DB`: la base de datos de Redis que utiliza la aplicación.
+- `OPENECOE_DB_PARAMS`: parámetros de la conexión a MySQL en la URL; por ejemplo, para RDS con TLS,
+  `?ssl_ca=/app/api/certs/global-bundle.pem`.
+- `OPENECOE_REDIS_USER`, `OPENECOE_REDIS_PASSWORD` y `OPENECOE_REDIS_TLS` (`True` o `False`): acceso a Redis.
+- `BACKEND_URL`: URL del API para la WebUI. Vacía (por defecto), la WebUI usa el mismo dominio.
+- `WEB_CONCURRENCY` (4): procesos del API. `CHRONO_THREADS` (100): hilos del cronómetro, uno por conexión websocket.
+
+Son obligatorias `OPENECOE_DB_HOST`, `OPENECOE_DB_NAME`, `OPENECOE_DB_USER`, `OPENECOE_DB_PASSWORD`,
+`OPENECOE_REDIS_HOST` y `OPENECOE_SECRET`: sin ellas el contenedor no arranca.
 ### Creación Usuario Inicial
 - `EMAIL`: el correo electrónico del usuario por defecto creado la primera vez que se inicia la aplicación.
 - `PASSWORD`: la contraseña del usuario por defecto creado la primera vez que se inicia la aplicación.
 - `FIRSTNAME`: el nombre del usuario por defecto creado la primera vez que se inicia la aplicación.
 - `SURNAME`: el apellido del usuario por defecto creado la primera vez que se inicia la aplicación.
 - `ORGANIZATION`: la organización del usuario por defecto creado la primera vez que se inicia la aplicación.
-- `ALEMBIC_UPGRADE`: una marca utilizada para la actualización de la base de datos.
+- `ALEMBIC_UPGRADE`: con `DO` (por defecto) se aplican las migraciones de la base de datos al arrancar.
+
+Sin `ORGANIZATION`, `EMAIL` y `PASSWORD` no se crea el usuario inicial. La contraseña no se escribe en el log.
 ### Depuración
 - `DEBUG`: una marca utilizada para activar o desactivar el modo de depuración.
-- `LOG_TO_STDOUT`: una marca utilizada para activar o desactivar el registro de la salida estándar.
+- Los logs van siempre a la salida estándar (`LOG_TO_STDOUT` no tiene efecto en esta imagen).
 
 ## Docker Hub
 

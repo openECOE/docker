@@ -76,6 +76,9 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           echo "tag"=$TAG >> $GITHUB_OUTPUT
+          # Etiqueta fija (no se reescribe) para poder desplegar una versión concreta: <rama>-<commit>
+          echo "fixed=${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          echo "commit=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
 
       # Build and push Docker image with Buildx (don't push on PR)
       # https://github.com/docker/build-push-action
@@ -86,11 +89,13 @@ jobs:
           context: .
           file: ./Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
-          tags: | 
+          tags: |
             openecoe/one-for-all:${{ steps.set_tag.outputs.tag }}
+            openecoe/one-for-all:${{ steps.set_tag.outputs.fixed }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
             API_VERSION=${{ steps.set_tag.outputs.tag }}
             WEBUI_VERSION=${{ steps.set_tag.outputs.tag }}
+            GIT_COMMIT=${{ steps.set_tag.outputs.commit }}

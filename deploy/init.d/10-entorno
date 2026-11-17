@@ -1,0 +1,18 @@
+#!/bin/bash
+# Variables obligatorias: sin ellas la aplicación arrancaría con los valores por defecto del código.
+set -eu
+missing=()
+for v in OPENECOE_DB_HOST OPENECOE_DB_NAME OPENECOE_DB_USER OPENECOE_DB_PASSWORD OPENECOE_REDIS_HOST OPENECOE_SECRET; do
+  [ -n "${!v:-}" ] || missing+=("$v")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "faltan variables de entorno: ${missing[*]}" >&2
+  exit 1
+fi
+# OPENECOE_SECRET firma las cookies de sesión de Flask: el valor por defecto del código es público.
+if [ "${#OPENECOE_SECRET}" -lt 32 ] || [ "$OPENECOE_SECRET" = "111111111111111111111" ]; then
+  echo "OPENECOE_SECRET tiene que tener al menos 32 caracteres (y no el valor por defecto)" >&2
+  exit 1
+fi
+echo "entorno: BD ${OPENECOE_DB_USER}@${OPENECOE_DB_HOST}:${OPENECOE_DB_PORT:-3306}/${OPENECOE_DB_NAME}," \
+     "Redis ${OPENECOE_REDIS_HOST}:${OPENECOE_REDIS_PORT:-6379}/${OPENECOE_REDIS_DB:-0} (TLS ${OPENECOE_REDIS_TLS:-False})"

@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile
     image: openecoe/one-for-all:latest
     ports:
-      - 8081:80
+      - 8081:8443
     environment:
       OPENECOE_SECRET: eiQuain4_aelohKa3_giGh6Fai_reeTh6Ai_Aegeic6l_ekuigo0M_aeph6Qua_uuZaac5n
       OPENECOE_DB_HOST: db
@@ -45,9 +45,13 @@ services:
       ORGANIZATION: UMH
       ALEMBIC_UPGRADE: DO
 
-      # Configruación debug
+      # Configuración debug
       DEBUG: "False"
-      LOG_TO_STDOUT: "False"
+    # La imagen funciona sin root, sin capacidades y con el sistema de ficheros de solo lectura.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777", "/run/openecoe:uid=48,gid=48,mode=0700"]
     depends_on:
       redis:
         condition: service_started
