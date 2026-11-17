@@ -7,9 +7,8 @@ trap 'echo "[openecoe] La inicialización ha fallado."' ERR
 echo "[openecoe] starting (uid $(id -u))"
 grep 'builded' /etc/os-release 2>/dev/null | sed 's/^/  /'
 
-# /run/openecoe viene en la imagen (uid 48); con el sistema de ficheros de solo lectura, tmpfs con uid=48 y mode=0700.
-install -d -m 0700 /tmp/nginx "${OPENECOE_ARCHIVE_DIR:-/tmp/openecoe-archive}"
-[ -w /run/openecoe ] || { echo "/run/openecoe no es escribible por el uid $(id -u)" >&2; exit 1; }
+# /run/openecoe es un enlace a /tmp/openecoe: con el sistema de ficheros de solo lectura solo hace falta /tmp escribible.
+install -d -m 0700 /tmp/openecoe /tmp/nginx "${OPENECOE_ARCHIVE_DIR:-/tmp/openecoe-archive}"
 # --exit-on-error: se para en el primer init.d que falle (sin él, run-parts sigue con los demás).
 run-parts --exit-on-error --report /init.d/
 echo "[openecoe] started"

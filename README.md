@@ -97,7 +97,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
-    tmpfs: ["/tmp:mode=1777", "/run/openecoe:uid=48,gid=48,mode=0700"]
+    tmpfs: ["/tmp:mode=1777"]
     depends_on:
       redis:
         condition: service_started
@@ -110,8 +110,8 @@ services:
 - Parte de la imagen del API (`openecoe/api`, Python 3.15 sobre Debian 13) y le añade nginx, supervisord y la WebUI
   (`openecoe/webui`).
 - **Sin root:** todo corre con el uid 48. Funciona con `--cap-drop ALL`, `--security-opt no-new-privileges` y el
-  sistema de ficheros de solo lectura, si `/tmp` y `/run/openecoe` son escribibles (por ejemplo, `tmpfs` con
-  `uid=48` en `/run/openecoe`, como en el `docker-compose.yml`).
+  sistema de ficheros de solo lectura, si `/tmp` es escribible (por ejemplo, un `tmpfs`, como en el
+  `docker-compose.yml`). `/run/openecoe` es un enlace a `/tmp/openecoe`.
 - **Solo HTTPS, en el 8443**, con un certificado autofirmado que se genera en cada arranque (la clave no va en la
   imagen). El API, el cronómetro y las estadísticas de nginx solo escuchan dentro del contenedor.
 - **Procesos supervisados** (supervisord): nginx, API (gunicorn), cronómetro (gunicorn, websocket en `/socket.io`) y

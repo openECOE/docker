@@ -37,7 +37,7 @@ COPY deploy/init.d/ /init.d/
 RUN rm -f /usr/share/nginx/html/assets/env.js \
  && chmod -R go-w /usr/share/nginx/html /etc/nginx /etc/openecoe /usr/local/lib/openecoe /init.d \
  && chmod 0755 /usr/local/lib/openecoe/init.sh /init.d/* \
- && install -d -o 48 -g 48 -m 0700 /run/openecoe \
+ && ln -s /tmp/openecoe /run/openecoe \
  && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
  && OS="$(grep '^PRETTY_NAME=' /etc/os-release | cut -d= -f2 | tr -d '"')" \
  && NGINX="$(nginx -v 2>&1 | cut -d/ -f2)" \

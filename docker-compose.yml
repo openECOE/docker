@@ -51,7 +51,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
-    tmpfs: ["/tmp:mode=1777", "/run/openecoe:uid=48,gid=48,mode=0700"]
+    tmpfs: ["/tmp:mode=1777"]
     depends_on:
       redis:
         condition: service_started
