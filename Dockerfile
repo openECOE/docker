@@ -38,6 +38,7 @@ RUN rm -f /usr/share/nginx/html/assets/env.js \
  && chmod -R go-w /usr/share/nginx/html /etc/nginx /etc/openecoe /usr/local/lib/openecoe /init.d \
  && chmod 0755 /usr/local/lib/openecoe/init.sh /init.d/* \
  && ln -s /tmp/openecoe /run/openecoe \
+ && install -d -o 48 -g 48 -m 0700 /var/lib/openecoe \
  && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
  && OS="$(grep '^PRETTY_NAME=' /etc/os-release | cut -d= -f2 | tr -d '"')" \
  && NGINX="$(nginx -v 2>&1 | cut -d/ -f2)" \
@@ -45,6 +46,8 @@ RUN rm -f /usr/share/nginx/html/assets/env.js \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$GIT_COMMIT" "$OS" "$API_VERSION" "$WEBUI_VERSION" "$NGINX" >> /etc/os-release
 
 # Procesos del API (gunicorn, 4 hilos cada uno) e hilos del cronómetro (uno por conexión websocket).
+# /var/lib/openecoe es el punto de montaje de los datos que tienen que sobrevivir a un reinicio (estado de los
+# cronómetros y exportaciones: OPENECOE_CHRONO_DIR y OPENECOE_ARCHIVE_DIR). Sin las variables, todo va a /tmp.
 ENV WEB_CONCURRENCY=4 \
     CHRONO_THREADS=100
 

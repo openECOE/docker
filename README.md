@@ -93,11 +93,17 @@ services:
 
       # Configuración debug
       DEBUG: "False"
+
+      # Estado de los cronómetros y exportaciones en un volumen, para que sobrevivan a un reinicio
+      OPENECOE_CHRONO_DIR: /var/lib/openecoe/chrono
+      OPENECOE_ARCHIVE_DIR: /var/lib/openecoe/archive
     # La imagen funciona sin root, sin capacidades y con el sistema de ficheros de solo lectura.
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
     tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - datos:/var/lib/openecoe
     depends_on:
       redis:
         condition: service_started
@@ -122,6 +128,52 @@ services:
 - Estadísticas de nginx (`stub_status`) en `http://127.0.0.1:8099/nginx_status`, para la monitorización.
 - `/etc/os-release` lleva una línea `one-for-all builded <fecha> [<commit>] ...` (y otra del API) con las versiones.
 
+## Persistencia
+
+Hay dos cosas que tienen que sobrevivir a un reinicio del contenedor:
+
+- **Estado de los cronómetros** (`OPENECOE_CHRONO_DIR`): la configuración de cada ECOE cargada y, cada segundo, el
+  estado de cada ronda y cronómetro (minuto, segundo, pausa). Al arrancar se recupera y siguen donde estaban.
+- **Exportaciones e informes** (`OPENECOE_ARCHIVE_DIR`): los ficheros que generan los trabajos en segundo plano y que
+  se descargan después.
+
+Sin las variables, van a `/tmp` y se pierden al reiniciar. Para conservarlos, monta un volumen persistente en
+`/var/lib/openecoe` (ya existe en la imagen, del uid 48) y define:
+
+```
+OPENECOE_CHRONO_DIR=/var/lib/openecoe/chrono
+OPENECOE_ARCHIVE_DIR=/var/lib/openecoe/archive
+```
+
+Los subdirectorios se crean al arrancar; si no se pueden crear o escribir (por ejemplo, porque falta el volumen), el
+contenedor no arranca. `/tmp` tiene que seguir siendo un `tmpfs`: ahí están los sockets de los procesos, los
+temporales de nginx y la caché de fontconfig, que no deben ir a un sistema de ficheros en red.
+
+En ECS (Fargate), con EFS:
+
+- Un *access point* por entorno, con usuario POSIX `48:48` y directorio raíz con propietario `48:48` y permisos
+  `0700`.
+- En la definición de la tarea:
+
+  ```json
+  "volumes": [{
+    "name": "datos",
+    "efsVolumeConfiguration": {
+      "fileSystemId": "fs-xxxxxxxx",
+      "transitEncryption": "ENABLED",
+      "authorizationConfig": { "accessPointId": "fsap-xxxxxxxx", "iam": "ENABLED" }
+    }
+  }]
+  ```
+
+  y en el contenedor `"mountPoints": [{ "sourceVolume": "datos", "containerPath": "/var/lib/openecoe" }]` y las dos
+  variables. El rol de la tarea necesita `elasticfilesystem:ClientMount` y `elasticfilesystem:ClientWrite` sobre el
+  sistema de ficheros.
+- **Una sola tarea a la vez:** el estado de los cronómetros también está en memoria y dos tareas con el mismo volumen
+  correrían las mismas rondas por duplicado. En el servicio, `desiredCount` 1 y, en el despliegue,
+  `minimumHealthyPercent` 0 y `maximumPercent` 100: la tarea vieja se para antes de arrancar la nueva (unos segundos
+  sin cronómetro; después sigue donde estaba).
+
 ## Configuración
 
 La aplicación se configura mediante variables de entorno. Puedes modificar estas variables para ajustar la configuración de la aplicación.
@@ -142,6 +194,8 @@ Las siguientes variables de entorno están definidas en el archivo docker-compos
 - `OPENECOE_REDIS_USER`, `OPENECOE_REDIS_PASSWORD` y `OPENECOE_REDIS_TLS` (`True` o `False`): acceso a Redis.
 - `BACKEND_URL`: URL del API para la WebUI. Vacía (por defecto), la WebUI usa el mismo dominio.
 - `WEB_CONCURRENCY` (4): procesos del API. `CHRONO_THREADS` (100): hilos del cronómetro, uno por conexión websocket.
+- `OPENECOE_CHRONO_DIR` y `OPENECOE_ARCHIVE_DIR`: directorios del estado de los cronómetros y de las exportaciones
+  (ver [Persistencia](#persistencia)). Sin ellas, `/tmp` y `/tmp/openecoe-archive`.
 
 Son obligatorias `OPENECOE_DB_HOST`, `OPENECOE_DB_NAME`, `OPENECOE_DB_USER`, `OPENECOE_DB_PASSWORD`,
 `OPENECOE_REDIS_HOST` y `OPENECOE_SECRET`: sin ellas el contenedor no arranca.

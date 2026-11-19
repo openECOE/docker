@@ -8,7 +8,7 @@ echo "[openecoe] starting (uid $(id -u))"
 grep 'builded' /etc/os-release 2>/dev/null | sed 's/^/  /'
 
 # /run/openecoe es un enlace a /tmp/openecoe: con el sistema de ficheros de solo lectura solo hace falta /tmp escribible.
-install -d -m 0700 /tmp/openecoe /tmp/nginx "${OPENECOE_ARCHIVE_DIR:-/tmp/openecoe-archive}"
+install -d -m 0700 /tmp/openecoe /tmp/nginx
 # --exit-on-error: se para en el primer init.d que falle (sin él, run-parts sigue con los demás).
 run-parts --exit-on-error --report /init.d/
 echo "[openecoe] started"

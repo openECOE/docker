@@ -47,13 +47,22 @@ services:
 
       # Configuración debug
       DEBUG: "False"
+
+      # Estado de los cronómetros y exportaciones en un volumen, para que sobrevivan a un reinicio
+      OPENECOE_CHRONO_DIR: /var/lib/openecoe/chrono
+      OPENECOE_ARCHIVE_DIR: /var/lib/openecoe/archive
     # La imagen funciona sin root, sin capacidades y con el sistema de ficheros de solo lectura.
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
     tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - datos:/var/lib/openecoe
     depends_on:
       redis:
         condition: service_started
       db:
         condition: service_healthy
+
+volumes:
+  datos:
