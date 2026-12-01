@@ -14,8 +14,8 @@ Gracias por querer colaborar. Resumen del flujo:
 
 - **Un PR por funcionalidad y por repositorio.** Si el cambio afecta también a la API o a la WebUI, abre un PR en cada repo y enlaza
   el del otro repo en la descripción.
-- **Sin secretos**: no subas contraseñas, tokens ni claves. Usa `.env` (que no se versiona; se genera con `make env` a partir de `.env.template`).
-  Los valores de los compose son solo de ejemplo para desarrollo.
+- **Sin secretos**: no subas contraseñas, tokens ni claves. Las contraseñas y claves van en `.env` (no se versiona; ver [cómo generarlo con `make env`](README.md#como-usar-esta-imagen) y `.env.example`).
+  Ningún fichero versionado lleva valores de ejemplo.
 - **Abre una issue antes de algo grande** (cambios de arquitectura, nuevos servicios, cambios en el flujo de publicación) para acordar el enfoque.
 - Mensajes de commit claros y PR pequeños, fáciles de revisar.
 
@@ -24,7 +24,6 @@ Gracias por querer colaborar. Resumen del flujo:
 Requisitos: Docker y Docker Compose. El `README.md` explica el uso de la imagen y los compose de ejemplo.
 
 ```bash
-make env                 # genera .env desde .env.template (si no existe)
 make build               # docker compose up --build -d --remove-orphans
 make up / make down      # levantar / parar los servicios
 make logs                # ver los logs

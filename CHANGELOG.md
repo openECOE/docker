@@ -10,18 +10,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Workflow `build-one-for-all.yml`: acepta `workflow_dispatch` con la entrada `version`, espera a que existan las imágenes de la API y la WebUI
   y serializa las ejecuciones por versión.
 - Los PR validan los `docker-compose` (`docker compose config -q`) y construyen la imagen sin publicarla.
-- Objetivo `make env` para generar `.env` desde `.env.template`.
+- `.env.example` y `make env`, que genera `.env` con valores aleatorios (F10).
 
 ### Changed
 - Etiquetas de la imagen: `main` publica `:develop` y `:sha-<7>`; el tag `vX.Y.Z-rc.N` publica `:X.Y.Z-rc.N` y `:uat`; el tag `vX.Y.Z` publica `:X.Y.Z` y `:latest`.
   `master` y `uat` dejan de publicar.
+- Los `docker-compose*.yml` leen contraseñas y claves de `.env` (`${VARIABLE:?…}`); ya no hay valores de ejemplo (F10).
 - one-for-all sin root sobre la imagen del API (Python 3.15).
 - `/run/openecoe` como enlace a `/tmp/openecoe` y acciones con Node 24.
 - El estado de los cronómetros y las exportaciones pasa a `/var/lib/openecoe`.
 
 ### Fixed
 - La CI de los PR ya no falla por la etiqueta `N/merge`.
-- Se añaden los puertos de servicio a `docker-compose.yml`.
 - Se instala `wkhtmltopdf` en el contenedor.
 
 [Unreleased]: https://github.com/openECOE/docker/compare/v1.0...HEAD
