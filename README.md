@@ -228,3 +228,5 @@ Si deseas contribuir a este proyecto, por favor envía un pull request con tus c
 ## Licencia
 
 Este proyecto está bajo la licencia GNU GPLv3. Consulta el archivo [LICENSE](/LICENSE) para más detalles.
+
+Para colaborar, consulta [CONTRIBUTING.md](CONTRIBUTING.md); para publicar versiones, [RELEASING.md](RELEASING.md).

@@ -6,3 +6,5 @@ down:
 	docker compose down
 logs:
 	docker compose logs -f
+env:
+	@test -f .env || cp .env.template .env
