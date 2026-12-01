@@ -1,0 +1,10 @@
+#!/bin/sh
+# Certificado autofirmado para el 8443, nuevo en cada arranque (la clave no está en la imagen). El ALB cifra hasta
+# la tarea pero no valida el certificado.
+set -eu
+D=/run/openecoe/tls
+install -d -m 0700 $D
+umask 077
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout $D/tls.key -out $D/tls.crt \
+  -subj "/C=ES/ST=Alacant/L=Elx/O=Universitat Miguel Hernandez d'Elx/OU=SIPT/CN=openecoe" 2>/dev/null
+echo "certificado TLS generado ($(openssl x509 -in $D/tls.crt -noout -fingerprint -sha256 | cut -d= -f2 | cut -c1-23)...)"
