@@ -22,6 +22,5 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Fixed
 - La CI de los PR ya no falla por la etiqueta `N/merge`.
-- Se instala `wkhtmltopdf` en el contenedor.
 
 [Unreleased]: https://github.com/openECOE/docker/compare/v1.0...HEAD
