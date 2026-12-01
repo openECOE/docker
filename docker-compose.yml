@@ -9,10 +9,10 @@ services:
     ports:
       - "3306:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: openecoe_1234
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?define MYSQL_ROOT_PASSWORD en .env}
       MYSQL_DATABASE: openECOE
       MYSQL_USER: openecoe
-      MYSQL_PASSWORD: openecoe_pass
+      MYSQL_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env}
     cap_add:
       - SYS_NICE
     healthcheck:
@@ -20,26 +20,26 @@ services:
       timeout: 5s
       retries: 3
   openecoe:
-    build: 
+    build:
       context: .
       dockerfile: Dockerfile
     image: openecoe/one-for-all:latest
     ports:
       - 8081:8443
     environment:
-      OPENECOE_SECRET: eiQuain4_aelohKa3_giGh6Fai_reeTh6Ai_Aegeic6l_ekuigo0M_aeph6Qua_uuZaac5n
+      OPENECOE_SECRET: ${OPENECOE_SECRET:?define OPENECOE_SECRET en .env}
       OPENECOE_DB_HOST: db
       OPENECOE_DB_PORT: 3306
       OPENECOE_DB_USER: openecoe
-      OPENECOE_DB_PASSWORD: openecoe_pass
+      OPENECOE_DB_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env}
       OPENECOE_DB_NAME: openECOE
       OPENECOE_REDIS_HOST: redis
       OPENECOE_REDIS_PORT: 6379
       OPENECOE_REDIS_DB: 0
-      
+
       # Usuario por defecto creado la primera vez
       EMAIL: ecoe@umh.es
-      PASSWORD: Kui0chee
+      PASSWORD: ${PASSWORD:?define PASSWORD en .env}
       FIRSTNAME: Open
       SURNAME: ECOE
       ORGANIZATION: UMH

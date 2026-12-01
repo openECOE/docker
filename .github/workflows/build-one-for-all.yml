@@ -1,40 +1,137 @@
 name: Build OpenECOE One For All
 
+# Etiquetas publicadas en Docker Hub (openecoe/one-for-all):
+#   push a main (o develop, durante la transición) -> :develop y :sha-<7>
+#   tag vX.Y.Z-rc.N                                 -> :X.Y.Z-rc.N y :uat
+#   tag vX.Y.Z                                      -> :X.Y.Z y :latest
+#   pull_request                                    -> nada (solo validación, sin secretos)
+# workflow_dispatch / repository_dispatch aceptan un input/payload `version`
+# (develop, X.Y.Z-rc.N o X.Y.Z); sin él, se deduce de la ref como en un push.
+
 on:
   repository_dispatch:
     types: [build-one-for-all]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión de API y WebUI (develop, X.Y.Z-rc.N o X.Y.Z). Vacío: se deduce de la ref"
+        required: false
+        type: string
   push:
-    branches: 
-      - "master"
-      - "develop"
-      - "uat"
-    # Publish semver tags as releases.
+    branches:
+      - "main"
+      - "develop" # transición: se retirará cuando develop desaparezca
     tags:
       - 'v*'
   pull_request:
-    branches: 
-      - "master"
-      - "uat"
+    branches:
+      - "main"
+      - "develop" # transición: se retirará cuando develop desaparezca
+
 permissions:
   contents: read
 
-env:
-  # Use docker.io for Docker Hub if empty
-  REGISTRY: docker.io
-  # docker.repository as <account>/<repo>
-  IMAGE_NAME: openecoe/one-for-all
-
 jobs:
-  create_one_for_all:
+  # Pull request (también desde forks): sin login, sin push, sin secretos.
+  validate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-      # This is used to complete the identity challenge
-      # with sigstore/fulcio when running outside of PRs.
-      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
+      - name: Validar los docker compose
+        run: |
+          make env
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.distributed.yml config -q
+
+      - name: Setup Docker buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Etiqueta local válida (no se usa la ref del PR, que es N/merge); no se publica.
+      - name: Build Docker image (sin push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: openecoe/one-for-all:pr-validate
+          cache-from: type=gha
+          build-args: |
+            API_VERSION=develop
+            WEBUI_VERSION=develop
+            GIT_COMMIT=${{ github.sha }}
+
+  # Calcula la versión y las etiquetas a publicar.
+  prepare:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - name: Calcular versión y etiquetas
+        id: tags
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version || github.event.client_payload.version }}
+        run: |
+          set -euo pipefail
+          semver='^v?([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$'
+          if [[ -n "$INPUT_VERSION" ]]; then
+            # 'develop' o una versión (con o sin 'v' inicial)
+            if [[ "$INPUT_VERSION" == "develop" ]]; then
+              VERSION="develop"
+            elif [[ "$INPUT_VERSION" =~ $semver ]]; then
+              VERSION="${INPUT_VERSION#v}"
+            else
+              echo "::error::Versión '$INPUT_VERSION' no válida: se esperaba develop, X.Y.Z-rc.N o X.Y.Z"
+              exit 1
+            fi
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if [[ "$GITHUB_REF_NAME" =~ $semver && "$GITHUB_REF_NAME" == v* ]]; then
+              VERSION="${GITHUB_REF_NAME#v}"
+            else
+              echo "::error::El tag '$GITHUB_REF_NAME' no encaja con vX.Y.Z ni vX.Y.Z-rc.N"
+              exit 1
+            fi
+          elif [[ "$GITHUB_REF" == "refs/heads/main" || "$GITHUB_REF" == "refs/heads/develop" ]]; then
+            VERSION="develop"
+          elif [[ "$GITHUB_EVENT_NAME" == "repository_dispatch" ]]; then
+            # repository_dispatch se ejecuta sobre la rama por defecto (master o main)
+            VERSION="develop"
+          else
+            echo "::error::La ref '$GITHUB_REF' no publica imágenes (solo main, develop o tags vX.Y.Z[-rc.N])"
+            exit 1
+          fi
+
+          IMAGE="openecoe/one-for-all"
+          if [[ "$VERSION" == "develop" ]]; then
+            TAGS="$IMAGE:develop,$IMAGE:sha-${GITHUB_SHA::7}"
+          elif [[ "$VERSION" == *-rc.* ]]; then
+            TAGS="$IMAGE:$VERSION,$IMAGE:uat"
+          else
+            TAGS="$IMAGE:$VERSION,$IMAGE:latest"
+          fi
+          echo "Versión: $VERSION"
+          echo "Etiquetas: $TAGS"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+
+  create_one_for_all:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: one-for-all-${{ needs.prepare.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -43,59 +140,51 @@ jobs:
       - name: Setup Docker buildx
         uses: docker/setup-buildx-action@v4
 
-      # Login against a Docker registry except on PR
-      # https://github.com/docker/login-action
-      - name: Log into registry ${{ env.REGISTRY }}
+      - name: Log into Docker Hub
         uses: docker/login-action@v4
         with:
-          #registry: ${{ env.REGISTRY }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Extract metadata (tags, labels) for Docker
-      # https://github.com/docker/metadata-action
+      # La API y la WebUI publican su imagen antes de lanzar este workflow, pero
+      # pueden terminar en distinto momento: se espera a que existan (máx. 20 min).
+      - name: Esperar a las imágenes de API y WebUI
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -uo pipefail
+          deadline=$((SECONDS + 1200))
+          for image in "openecoe/api:$VERSION" "openecoe/webui:$VERSION"; do
+            until docker buildx imagetools inspect "$image" > /dev/null 2>&1; do
+              if (( SECONDS >= deadline )); then
+                echo "::error::Tiempo agotado (20 min) esperando a $image"
+                exit 1
+              fi
+              echo "Esperando a $image ..."
+              sleep 30
+            done
+            echo "Disponible: $image"
+          done
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: | 
-            ${{ env.IMAGE_NAME }}
-          tags: |
-            type=pep440,pattern={{version}},event=tag
-            type=ref,event=branch
+          images: openecoe/one-for-all
 
-      - name: Determine release tag based on GitHub event
-        id: set_tag
-        shell: bash
-        env:
-          INPUT_BRANCH: ${{ github.ref_name }}
-        run: |
-          if [[ "$GITHUB_REF" == "refs/heads/master" ]]; then
-            TAG="latest"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          echo "tag"=$TAG >> $GITHUB_OUTPUT
-          # Etiqueta fija (no se reescribe) para poder desplegar una versión concreta: <rama>-<commit>
-          echo "fixed=${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
-          echo "commit=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
-
-      # Build and push Docker image with Buildx (don't push on PR)
-      # https://github.com/docker/build-push-action
       - name: Build and push Docker image
         id: build-and-push
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            openecoe/one-for-all:${{ steps.set_tag.outputs.tag }}
-            openecoe/one-for-all:${{ steps.set_tag.outputs.fixed }}
+          push: true
+          tags: ${{ needs.prepare.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
-            API_VERSION=${{ steps.set_tag.outputs.tag }}
-            WEBUI_VERSION=${{ steps.set_tag.outputs.tag }}
-            GIT_COMMIT=${{ steps.set_tag.outputs.commit }}
+            API_VERSION=${{ needs.prepare.outputs.version }}
+            WEBUI_VERSION=${{ needs.prepare.outputs.version }}
+            GIT_COMMIT=${{ github.sha }}

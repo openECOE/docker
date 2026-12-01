@@ -20,7 +20,24 @@ También hace uso de los siguientes servicios:
 
 Para ejecutar la aplicación, sigue los siguientes pasos:
 
-1. Ejecuta el siguiente comando para iniciar la aplicación utilizando Docker Compose:
+1. Define las contraseñas y claves en un fichero `.env` (no se incluyen valores de ejemplo y `docker compose` falla si falta alguna):
+
+```
+make env
+```
+
+`make env` crea `.env` a partir de `.env.example`, sustituyendo cada marcador `cambiar-esto` por un valor aleatorio (`openssl rand -hex 24`); si `.env` ya existe, no lo toca. Sin `make`, el equivalente es:
+
+```
+cp .env.example .env
+for v in PASSWORD OPENECOE_SECRET OPENECOE_DB_PASSWORD MYSQL_ROOT_PASSWORD; do
+  sed -i "s|^$v=cambiar-esto$|$v=$(openssl rand -hex 24)|" .env
+done
+```
+
+También puedes editar `.env` a mano y elegir tus propios valores. **No uses nunca un valor de ejemplo**: cada despliegue debe tener los suyos. `.env` está en `.gitignore`; no lo subas al repositorio.
+
+2. Ejecuta el siguiente comando para iniciar la aplicación utilizando Docker Compose:
 
 ```
 docker-compose up
@@ -29,13 +46,13 @@ docker-compose up
 Este comando iniciará los servicios definidos en el archivo docker-compose.yml (Redis, MySQL y la aplicación OpenECOE) en contenedores separados. También mapeará el puerto 8081 de tu máquina al puerto 8443 (HTTPS) de la aplicación.
 
 
-2. Abre un navegador web y accede a la dirección `https://localhost:8081` para ver la aplicación en funcionamiento (el certificado es autofirmado: el navegador avisará la primera vez)
+3. Abre un navegador web y accede a la dirección `https://localhost:8081` para ver la aplicación en funcionamiento (el certificado es autofirmado: el navegador avisará la primera vez)
 
 > Puedes acceder con las siguientes credenciales:
 > - Usuario: ecoe@umh.es
-> - Contraseña: Kui0chee
+> - Contraseña: la que has definido en `PASSWORD` en el fichero `.env`
 
-3. Para detener la aplicación, presiona `Ctrl+C` en la terminal donde se está ejecutando el comando `docker-compose up`. Esto detendrá los contenedores de la aplicación.
+4. Para detener la aplicación, presiona `Ctrl+C` en la terminal donde se está ejecutando el comando `docker-compose up`. Esto detendrá los contenedores de la aplicación.
 
 ### Ejemplo [docker-compose.yml](/docker-compose.yml)
 
@@ -55,10 +72,10 @@ services:
     ports:
       - "3306:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: openecoe_1234
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?define MYSQL_ROOT_PASSWORD en .env}
       MYSQL_DATABASE: openECOE
       MYSQL_USER: openecoe
-      MYSQL_PASSWORD: openecoe_pass
+      MYSQL_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env}
     cap_add:
       - SYS_NICE
     healthcheck:
@@ -66,26 +83,26 @@ services:
       timeout: 5s
       retries: 3
   openecoe:
-    build: 
+    build:
       context: .
       dockerfile: Dockerfile
     image: openecoe/one-for-all:latest
     ports:
       - 8081:8443
     environment:
-      OPENECOE_SECRET: eiQuain4_aelohKa3_giGh6Fai_reeTh6Ai_Aegeic6l_ekuigo0M_aeph6Qua_uuZaac5n
+      OPENECOE_SECRET: ${OPENECOE_SECRET:?define OPENECOE_SECRET en .env}
       OPENECOE_DB_HOST: db
       OPENECOE_DB_PORT: 3306
       OPENECOE_DB_USER: openecoe
-      OPENECOE_DB_PASSWORD: openecoe_pass
+      OPENECOE_DB_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env}
       OPENECOE_DB_NAME: openECOE
       OPENECOE_REDIS_HOST: redis
       OPENECOE_REDIS_PORT: 6379
       OPENECOE_REDIS_DB: 0
-      
+
       # Usuario por defecto creado la primera vez
       EMAIL: ecoe@umh.es
-      PASSWORD: Kui0chee
+      PASSWORD: ${PASSWORD:?define PASSWORD en .env}
       FIRSTNAME: Open
       SURNAME: ECOE
       ORGANIZATION: UMH
@@ -109,7 +126,12 @@ services:
         condition: service_started
       db:
         condition: service_healthy
+
+volumes:
+  datos:
 ```
+
+> **Si ya desplegaste con el ejemplo anterior** (que traía contraseñas y claves de ejemplo), tu administrador inicial sigue teniendo la contraseña de ejemplo: cámbiala desde la aplicación. Cambia también `OPENECOE_SECRET` (cerrará las sesiones abiertas) y las contraseñas de MySQL (`MYSQL_ROOT_PASSWORD` y la del usuario `openecoe`, que debe coincidir con `OPENECOE_DB_PASSWORD`; en una base de datos ya creada hay que cambiarlas también dentro de MySQL).
 
 ## Cómo es la imagen
 
@@ -228,3 +250,5 @@ Si deseas contribuir a este proyecto, por favor envía un pull request con tus c
 ## Licencia
 
 Este proyecto está bajo la licencia GNU GPLv3. Consulta el archivo [LICENSE](/LICENSE) para más detalles.
+
+Para colaborar, consulta [CONTRIBUTING.md](CONTRIBUTING.md); para publicar versiones, [RELEASING.md](RELEASING.md).
