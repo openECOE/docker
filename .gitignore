@@ -3,3 +3,5 @@ deploy/data/
 !deploy/data/dummy.sql
 *.sql
 .env
+.env.*
+!.env.example
