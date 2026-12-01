@@ -35,7 +35,8 @@ while getopts "r:R:t:a:w:" opt; do
 done
 
 # Construir la imagen de Docker
-docker build -t "$REPO:$RELEASE" --build-arg API_VERSION=$API_VERSION --build-arg WEBUI_VERSION=$WEBUI_VERSION .
+docker build -t "$REPO:$RELEASE" --build-arg API_VERSION=$API_VERSION --build-arg WEBUI_VERSION=$WEBUI_VERSION \
+  --build-arg GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo -)" .
 
 # Etiquetar la imagen de Docker
 for tag in "${ADDITIONAL_TAGS[@]}"; do

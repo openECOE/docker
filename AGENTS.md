@@ -6,10 +6,10 @@ aplicación.
 
 ## Contenido
 
-- `Dockerfile`: parte de las imágenes `openecoe/webui` y `openecoe/api` (args `WEBUI_VERSION`, `API_VERSION`) y las combina sobre `nginx`.
-- `docker-compose.yml`: despliegue básico (Redis, MySQL, aplicación; puerto 8081 → 80).
+- `Dockerfile`: parte de las imágenes `openecoe/webui` y `openecoe/api` (args `WEBUI_VERSION`, `API_VERSION`) y las combina sobre la imagen del API, con nginx y supervisord.
+- `docker-compose.yml`: despliegue básico (Redis, MySQL, aplicación; puerto 8081 → 8443, HTTPS autofirmado; volumen `datos`).
 - `docker-compose.distributed.yml`: variante distribuida.
-- `deploy/nginx.conf`: configuración de nginx. `bin/build.sh`: construcción de la imagen.
+- `deploy/`: `nginx.conf`, `supervisord.conf` y `init.d/` (arranque: variables obligatorias, TLS, WebUI, migraciones, primer usuario). `bin/build.sh`: construcción de la imagen.
 - `.env.example`: variables de entorno con marcadores. `Makefile`: `make env` (genera `.env` con valores aleatorios) y atajos de docker compose.
 
 ## Validación
@@ -34,5 +34,5 @@ Construir la imagen completa en local (`docker build .`) descarga las imágenes 
 
 ## Git y CI
 
-- Ramas: `master`, `develop`, `uat`, más `one_for_all_Docker_Build`.
+- Se trabaja sobre `develop` (los cambios parten de `develop` y se integran en ella). Ramas: `master`, `develop`, `uat`, más `one_for_all_Docker_Build`.
 - Mensajes de commit en español, concisos, en imperativo.

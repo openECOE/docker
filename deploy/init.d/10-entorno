@@ -1,0 +1,30 @@
+#!/bin/bash
+# Variables obligatorias: sin ellas la aplicación arrancaría con los valores por defecto del código.
+set -eu
+missing=()
+for v in OPENECOE_DB_HOST OPENECOE_DB_NAME OPENECOE_DB_USER OPENECOE_DB_PASSWORD OPENECOE_REDIS_HOST OPENECOE_SECRET; do
+  [ -n "${!v:-}" ] || missing+=("$v")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "faltan variables de entorno: ${missing[*]}" >&2
+  exit 1
+fi
+# OPENECOE_SECRET firma las cookies de sesión de Flask: el valor por defecto del código es público.
+if [ "${#OPENECOE_SECRET}" -lt 32 ] || [ "$OPENECOE_SECRET" = "111111111111111111111" ]; then
+  echo "OPENECOE_SECRET tiene que tener al menos 32 caracteres (y no el valor por defecto)" >&2
+  exit 1
+fi
+# Directorios de datos: estado de los cronómetros (sin la variable, /tmp) y ficheros de los trabajos. Se crean si no
+# existen y tienen que poder escribirse; para que sobrevivan a un reinicio, en un volumen en /var/lib/openecoe.
+OPENECOE_ARCHIVE_DIR="${OPENECOE_ARCHIVE_DIR:-/tmp/openecoe-archive}"
+for v in OPENECOE_CHRONO_DIR OPENECOE_ARCHIVE_DIR; do
+  d="${!v:-}"
+  [ -n "$d" ] || continue
+  if ! install -d -m 0700 "$d" 2>/dev/null || [ ! -w "$d" ]; then
+    echo "$v ($d) no se puede crear o escribir (uid $(id -u)): ¿falta el volumen en /var/lib/openecoe?" >&2
+    exit 1
+  fi
+done
+echo "entorno: BD ${OPENECOE_DB_USER}@${OPENECOE_DB_HOST}:${OPENECOE_DB_PORT:-3306}/${OPENECOE_DB_NAME}," \
+     "Redis ${OPENECOE_REDIS_HOST}:${OPENECOE_REDIS_PORT:-6379}/${OPENECOE_REDIS_DB:-0} (TLS ${OPENECOE_REDIS_TLS:-False})," \
+     "cronómetros en ${OPENECOE_CHRONO_DIR:-/tmp}, trabajos en $OPENECOE_ARCHIVE_DIR"
