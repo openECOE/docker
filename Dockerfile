@@ -13,6 +13,7 @@ FROM openecoe/api:${API_VERSION}
 ARG API_VERSION
 ARG WEBUI_VERSION
 ARG GIT_COMMIT="-"
+ARG OPENECOE_VERSION=develop
 USER root
 
 # nginx (con los módulos realip, ssl y stub_status), openssl para el certificado y envsubst para el env.js de la WebUI.
@@ -49,7 +50,8 @@ RUN rm -f /usr/share/nginx/html/assets/env.js \
 # /var/lib/openecoe es el punto de montaje de los datos que tienen que sobrevivir a un reinicio (estado de los
 # cronómetros y exportaciones: OPENECOE_CHRONO_DIR y OPENECOE_ARCHIVE_DIR). Sin las variables, todo va a /tmp.
 ENV WEB_CONCURRENCY=4 \
-    CHRONO_THREADS=100
+    CHRONO_THREADS=100 \
+    OPENECOE_VERSION=$OPENECOE_VERSION
 
 USER 48:48
 EXPOSE 8443

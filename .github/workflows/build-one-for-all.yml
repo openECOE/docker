@@ -3,10 +3,12 @@ name: Build OpenECOE One For All
 # Etiquetas publicadas en Docker Hub (openecoe/one-for-all):
 #   push a main (o develop, durante la transición) -> :develop y :sha-<7>
 #   tag vX.Y.Z-rc.N                                 -> :X.Y.Z-rc.N y :uat
-#   tag vX.Y.Z                                      -> :X.Y.Z y :latest
+#   tag vX.Y.Z (final)                              -> nada: no compila; la versión final la publica
+#                                                      openECOE/openECOE-release retiquetando por digest
 #   pull_request                                    -> nada (solo validación, sin secretos)
 # workflow_dispatch / repository_dispatch aceptan un input/payload `version`
 # (develop, X.Y.Z-rc.N o X.Y.Z); sin él, se deduce de la ref como en un push.
+# Una versión final X.Y.Z termina con éxito sin publicar nada.
 
 on:
   repository_dispatch:
@@ -63,6 +65,7 @@ jobs:
           build-args: |
             API_VERSION=develop
             WEBUI_VERSION=develop
+            OPENECOE_VERSION=develop
             GIT_COMMIT=${{ github.sha }}
 
   # Calcula la versión y las etiquetas a publicar.
@@ -74,6 +77,7 @@ jobs:
     outputs:
       version: ${{ steps.tags.outputs.version }}
       tags: ${{ steps.tags.outputs.tags }}
+      publish: ${{ steps.tags.outputs.publish }}
     steps:
       - name: Calcular versión y etiquetas
         id: tags
@@ -111,20 +115,28 @@ jobs:
           fi
 
           IMAGE="openecoe/one-for-all"
+          if [[ "$VERSION" != "develop" && "$VERSION" != *-rc.* ]]; then
+            # Versión final: no se compila ni se publica nada.
+            echo "La versión final $VERSION no se compila: la publica openECOE/openECOE-release retiquetando por digest las imágenes de la candidata."
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tags=" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$VERSION" == "develop" ]]; then
             TAGS="$IMAGE:develop,$IMAGE:sha-${GITHUB_SHA::7}"
-          elif [[ "$VERSION" == *-rc.* ]]; then
-            TAGS="$IMAGE:$VERSION,$IMAGE:uat"
           else
-            TAGS="$IMAGE:$VERSION,$IMAGE:latest"
+            TAGS="$IMAGE:$VERSION,$IMAGE:uat"
           fi
           echo "Versión: $VERSION"
           echo "Etiquetas: $TAGS"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
 
   create_one_for_all:
     needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -172,6 +184,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: openecoe/one-for-all
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Build and push Docker image
         id: build-and-push
@@ -187,4 +202,5 @@ jobs:
           build-args: |
             API_VERSION=${{ needs.prepare.outputs.version }}
             WEBUI_VERSION=${{ needs.prepare.outputs.version }}
+            OPENECOE_VERSION=${{ needs.prepare.outputs.version }}
             GIT_COMMIT=${{ github.sha }}

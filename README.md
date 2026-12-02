@@ -1,5 +1,7 @@
 # Imagen oficial Docker openECOE
 
+Versiones y despliegue de openECOE: aquí se preparan y publican las versiones del producto (API, WebUI e imagen one-for-all) y está la imagen one-for-all con sus ejemplos de despliegue. El código está en [openECOE-API](https://github.com/openECOE/openECOE-API) y [openECOE-WebUI-ng](https://github.com/openECOE/openECOE-WebUI-ng). Cómo se publica una versión: [RELEASING.md](RELEASING.md).
+
 Servidor funcional openECOE [disponible en Docker Hub](https://hub.docker.com/r/openecoe/one-for-all)
 
 Esta imagen esta diseñada para proporcionar un servicio con todos los componentes del proyecto openECOE unificados.
