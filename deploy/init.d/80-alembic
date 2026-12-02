@@ -1,0 +1,9 @@
+#!/bin/sh
+# Migraciones de la base de datos (como antes, salvo ALEMBIC_UPGRADE distinto de DO).
+set -eu
+cd /app/api
+if [ "${ALEMBIC_UPGRADE:-DO}" = "DO" ]; then
+  python -m flask db upgrade
+else
+  echo "migraciones desactivadas (ALEMBIC_UPGRADE=${ALEMBIC_UPGRADE})"
+fi

@@ -1,0 +1,8 @@
+.git
+.github
+img
+bin
+*.md
+.env*
+docker-compose*.yml
+Makefile

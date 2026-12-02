@@ -1,0 +1,7 @@
+#!/bin/sh
+# env.js de la WebUI (URL del API y del cronómetro). Va a /run: nginx lo sirve con alias y el webroot no se toca.
+# Sin BACKEND_URL, la WebUI usa rutas relativas al propio dominio (/backend y /chrono).
+set -eu
+export BACKEND_URL="${BACKEND_URL:-}" DEBUG="${DEBUG:-False}"
+envsubst '${BACKEND_URL} ${DEBUG}' < /usr/share/nginx/html/assets/env.template.js > /run/openecoe/env.js
+echo "env.js de la WebUI generado (BACKEND_URL='${BACKEND_URL}')"
