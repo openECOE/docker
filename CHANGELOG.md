@@ -1,11 +1,15 @@
 # Changelog
 
+> Desde la versión 1.1.0 este fichero lo actualiza un PR automático (`docs(changelog): vX.Y.Z`) tras cada versión publicada; no se edita a mano.
+
 Todos los cambios relevantes de este proyecto se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
 ### Added
+- Publicación de versiones desde este repo: workflows «Preparar candidata» y «Publicar versión», comprobación del título del PR (Conventional Commits),
+  `cliff.toml` y `OPENECOE_VERSION` y etiquetas OCI en la imagen. El tag final `vX.Y.Z` ya no compila: retiqueta por digest la candidata.
 - `CONTRIBUTING.md`, `RELEASING.md`, plantilla de PR y este `CHANGELOG.md`.
 - Workflow `build-one-for-all.yml`: acepta `workflow_dispatch` con la entrada `version`, espera a que existan las imágenes de la API y la WebUI
   y serializa las ejecuciones por versión.
@@ -23,4 +27,4 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Fixed
 - La CI de los PR ya no falla por la etiqueta `N/merge`.
 
-[Unreleased]: https://github.com/openECOE/docker/compare/v1.0...HEAD
+[Unreleased]: https://github.com/openECOE/openECOE-release/compare/v1.0...HEAD

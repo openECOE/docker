@@ -1,0 +1,41 @@
+# git-cliff: genera las notas de versión y el CHANGELOG a partir de Conventional Commits.
+# https://git-cliff.org/docs/configuration
+
+[changelog]
+header = """
+# Changelog
+
+"""
+# Una sección por versión; los grupos van en español.
+body = """
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim | upper_first }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | upper_first }}\
+{% endfor %}
+{% endfor %}
+"""
+trim = true
+footer = ""
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+split_commits = false
+# Las candidatas -rc no cuentan como base de la versión siguiente.
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+sort_commits = "oldest"
+# (#123) -> enlace al PR de este repositorio
+commit_preprocessors = [
+  { pattern = '\(#([0-9]+)\)', replace = "([#${1}](https://github.com/openECOE/openECOE-release/pull/${1}))" },
+]
+commit_parsers = [
+  { message = "^docs\\(changelog\\)", skip = true },
+  { message = "^chore\\(release\\)", skip = true },
+  { message = "^feat", group = "<!-- 0 -->Novedades" },
+  { message = "^fix", group = "<!-- 1 -->Correcciones" },
+  { message = "^perf", group = "<!-- 2 -->Rendimiento" },
+  { message = "^docs", group = "<!-- 3 -->Documentación" },
+  { message = ".*", group = "<!-- 4 -->Otros" },
+]
