@@ -79,10 +79,11 @@ git push origin release/1.1          # en cada repo afectado (si no, el workflow
 
 ## 6. Requisitos de configuración
 
-- **GitHub App** instalada en la organización `openECOE` con acceso a `openECOE-API`, `openECOE-WebUI-ng` y `openECOE-release`, con permisos de repositorio:
-  *Contents: read & write* (tags y ramas), *Pull requests: read & write* (PR del changelog), *Metadata: read*. La app debe poder empujar tags
+- **GitHub App «Tokens openECOE Bot»** de la organización `openECOE`, instalada solo en `openECOE-API`, `openECOE-WebUI-ng` y `openECOE-release`, con permisos de
+  repositorio: *Actions: read & write*, *Contents: read & write* (tags y ramas) y *Pull requests: read & write* (PR del changelog). La app debe poder empujar tags
   aunque haya reglas de protección (se añade como excepción en los *rulesets*).
-- **Secretos** (en este repo): `RELEASE_APP_ID` y `RELEASE_APP_PRIVATE_KEY` (clave privada de la app, en PEM).
+- **Secretos de la organización**: `APP_ID` y `APP_PRIVATE_KEY` (clave privada de la app, en PEM), disponibles para `openECOE-API`, `openECOE-WebUI-ng` y
+  `openECOE-release`. No se usan tokens personales.
 - **Environment `production`** en este repo (*Settings → Environments*), con aprobadores obligatorios (hoy, solo Alberto Moreno).
 - **Docker Hub**: secretos `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` en los tres repos (con permiso de escritura en `openecoe/api`, `openecoe/webui` y `openecoe/one-for-all`).
 - Los repos usan fusión solo con squash y la app de DCO; el título del PR lo valida `pr-title.yml`.
