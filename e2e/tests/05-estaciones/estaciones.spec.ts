@@ -58,15 +58,13 @@ test.describe('estaciones', () => {
     await expect.poll(async () => (await api.leerRecurso(a.$uri)).order).toBe(3);
   });
 
-  // FIXME(app): en la lista de estaciones, confirmar el borrado («Aceptar» del popconfirm) cierra el cuadro
-  // pero no envía ninguna petición a la API ni quita la fila (en áreas, con el mismo gesto, sí funciona).
-  test.fixme('borrar una estación', async ({ page, api, nombre }) => {
+  test('borrar una estación (con la segunda confirmación de sus bloques)', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('estaciones'));
     await api.crearEstacion(ecoe, 'Borrable', 1);
     await api.crearEstacion(ecoe, 'Permanece', 2);
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
 
-    await borrarFila(page, fila(page, 'Borrable'));
+    await borrarFila(page, fila(page, 'Borrable'), true);
     await expect(fila(page, 'Borrable')).toHaveCount(0);
     await expect(fila(page, 'Permanece')).toBeVisible();
     expect((await api.listarRecurso('stations', { ecoe: ecoe.id })).map((e) => e.name)).toEqual(['Permanece']);
@@ -101,8 +99,12 @@ test.describe('estaciones', () => {
     await expect(fila(page, 'Hija')).toContainText('Madre');
   });
 
-  // FIXME(app): el selector «Estación padre» de «Añadir estación» siempre muestra «Estación no encontrada»,
-  // aunque la API devuelva estaciones, así que desde la pantalla no se puede elegir padre.
+  // FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido con un script en el navegador:
+  //  Pasos: ECOE con una estación «Madre» → Estaciones → «+» → «Añadir estación» → escribir un nombre → abrir «Estación padre».
+  //  Esperado: la lista ofrece «Madre».
+  //  Ocurre: la WebUI pide `GET /backend/api/v1/stations?page=1&per_page=50&where={"ecoe":N}` y la API responde 200 con
+  //  `[{"name":"Madre",…}]`, pero el desplegable solo muestra «Estación no encontrada» (también al escribir en el buscador).
+  //  Sin errores de consola. Es el componente de estaciones (chunk lazy de la WebUI); el fichero fuente no está en este repo.
   test.fixme('elegir la estación padre desde el formulario de añadir estación', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('estaciones'));
     await api.crearEstacion(ecoe, 'Madre', 1);

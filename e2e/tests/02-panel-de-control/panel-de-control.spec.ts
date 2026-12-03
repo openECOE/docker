@@ -165,17 +165,21 @@ test.describe('panel de control · organizaciones', () => {
     api.limpiarOrganizacion(org.$uri);
   });
 
-  // FIXME(app): en la lista de organizaciones, confirmar el borrado («Aceptar» del popconfirm) cierra el cuadro pero
-  // no envía ninguna petición a la API ni quita la fila (mismo fallo que en estaciones y bloques).
-  test.fixme('borrar una organización desde la pantalla', async ({ page, api, nombre }) => {
+  test('borrar una organización escribiendo su nombre para confirmar', async ({ page, api, nombre }) => {
     const org = await api.crearOrganizacion(nombre('panel'));
     await page.goto('/control-panel/organizations');
     const fila = page.getByRole('row').filter({ hasText: org.name });
     // SELECTORES-PENDIENTES: icono de papelera sin nombre y popconfirm sin rol de diálogo.
     await fila.locator('a:has(.anticon-delete)').click();
     await page.locator('.ant-popover').getByRole('button', { name: 'Aceptar' }).click();
+    // El modal exige escribir el nombre de la organización; hasta entonces no se puede eliminar.
+    const modal = page.getByRole('dialog');
+    await expect(modal).toContainText('escriba el nombre de la organización');
+    await modal.getByRole('textbox').fill(org.name);
+    await modal.getByRole('button', { name: 'Eliminar' }).click();
+
     await expect(fila).toHaveCount(0);
-    expect((await api.listarRecurso('organizations')).some((o) => o.name === org.name)).toBe(false);
+    await expect.poll(async () => (await api.listarRecurso('organizations')).some((o) => o.name === org.name)).toBe(false);
   });
 
   test('cambiar de organización muestra sus ECOE', async ({ page, api, nombre }) => {

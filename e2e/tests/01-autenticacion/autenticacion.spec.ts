@@ -51,10 +51,13 @@ test.describe('autenticación', () => {
     await expect(clave).toHaveAttribute('type', 'password');
   });
 
-  // Fallo real de la aplicación (detectado por la vigilancia de consola): al cerrar sesión,
-  // la WebUI lanza «TypeError: Cannot read properties of null (reading 'user')» (userData → changeUser)
-  // o «TypeError: Illegal invocation» (según el momento), como «Error no controlado» en consola.
-  // El test funcional de cierre de sesión tolera ESE error; el fixme de abajo lo reclama.
+  // FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido en el navegador:
+  //  Pasos: login → menú de usuario → «Cerrar sesión».
+  //  Esperado: vuelve al login sin errores de consola.
+  //  Ocurre: vuelve al login, pero en consola sale «Error no controlado: Error: Uncaught (in promise): TypeError: Illegal
+  //  invocation» (traza en polyfills-es2015.*.js, zone.js) o, según el momento, «TypeError: Cannot read properties of null
+  //  (reading 'user')» desde `set userData` → `changeUser` (main-es2015.*.js); el servicio de usuario de la WebUI.
+  //  El test funcional de cierre de sesión tolera SOLO esos errores; el fixme de abajo los reclama.
   const ERROR_CERRAR_SESION = /Error no controlado.*(Illegal invocation|Cannot read properties of null \(reading 'user'\))/s;
 
   async function cerrarSesion(page: Page) {

@@ -55,9 +55,11 @@ export const botonAnadir = (page: Page): Locator => page.locator('th button').fi
  * Confirma el «popconfirm» de borrado de una fila.
  * SELECTORES-PENDIENTES: el icono de papelera es un <a> sin nombre y el popconfirm no tiene rol de diálogo.
  */
-export async function borrarFila(page: Page, f: Locator): Promise<void> {
+export async function borrarFila(page: Page, f: Locator, segundaConfirmacion = false): Promise<void> {
   await f.locator('a:has(.anticon-delete)').click();
   await page.locator('.ant-popover').getByRole('button', { name: 'Aceptar' }).click();
+  // Estaciones y bloques piden una segunda confirmación (modal) porque se borran también sus hijos.
+  if (segundaConfirmacion) await page.locator('.ant-modal-confirm').getByRole('button', { name: 'Aceptar' }).click();
 }
 
 /** Escribe un CSV en el formato de las plantillas de openECOE (`;` y comillas). */

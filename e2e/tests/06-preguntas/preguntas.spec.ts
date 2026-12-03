@@ -8,9 +8,14 @@ import { borrarFila, cajon, csv } from '../../fixtures/pantalla';
 // total sin NaN, formulario inválido, orden, vista previa e importación CSV.
 
 /**
- * FIXME(app): al guardar un bloque con preguntas desde el asistente «Añadir bloque», la WebUI escribe en consola
- * «Error no controlado: TypeError: Cannot read properties of undefined (reading 'description')» (dos veces), aunque
- * el bloque y la pregunta se guardan bien. Los tests que usan el asistente lo toleran; el fixme de abajo lo reclama.
+ * FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido en el navegador:
+ *  Pasos: estación → «Añadir bloque» → nombre → «Siguiente» → una pregunta con referencia, área, descripción y puntos →
+ *  «Continuar» → «Guardar».
+ *  Esperado: el bloque y la pregunta se guardan sin errores.
+ *  Ocurre: se guardan bien (POST /blocks y POST /questions con 200), pero en consola salen DOS veces
+ *  «Error no controlado: TypeError: Cannot read properties of undefined (reading 'description')» con la traza
+ *  `at At (…/11-es2015.4d13611e2e997f06256a.js:1:851480)` (chunk lazy del detalle de estación; fuente no incluida en este repo).
+ * Los tests que usan el asistente lo toleran; el fixme de abajo lo reclama.
  */
 const ERROR_ASISTENTE = /Error no controlado.*reading 'description'/s;
 
@@ -119,7 +124,7 @@ test.describe('preguntas · bloques', () => {
   });
 
   test.fixme('crear un bloque con el asistente no produce errores de consola', async ({ page, api, nombre }) => {
-    // FIXME(app): TypeError «reading 'description'» al guardar desde el asistente (ver ERROR_ASISTENTE).
+    // FIXME(app): ver la evidencia en ERROR_ASISTENTE.
     const e = await entorno(api, nombre);
     await page.goto(urlEstacion(e));
     await page.getByRole('button', { name: 'Añadir bloque' }).click();
@@ -144,14 +149,12 @@ test.describe('preguntas · bloques', () => {
     await expect.poll(async () => (await api.leerRecurso(b.$uri)).name).toBe('Bloque nuevo');
   });
 
-  // FIXME(app): en la lista de bloques, confirmar el borrado («Aceptar» del popconfirm) cierra el cuadro pero no
-  // envía ninguna petición a la API ni quita el bloque (igual que en estaciones; en áreas sí funciona).
-  test.fixme('borrar un bloque', async ({ page, api, nombre }) => {
+  test('borrar un bloque (con la segunda confirmación de sus preguntas)', async ({ page, api, nombre }) => {
     const e = await entorno(api, nombre);
     const b = await api.crearBloque(e.estacion, 'Bloque a borrar', 1);
     await api.crearBloque(e.estacion, 'Bloque que queda', 2);
     await page.goto(urlEstacion(e));
-    await borrarFila(page, page.getByRole('row').filter({ hasText: 'Bloque a borrar' }));
+    await borrarFila(page, page.getByRole('row').filter({ hasText: 'Bloque a borrar' }), true);
     await expect(page.getByText('Bloque a borrar', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Bloque que queda', { exact: true })).toBeVisible();
     const quedan = await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) });
