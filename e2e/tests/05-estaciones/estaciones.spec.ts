@@ -32,10 +32,9 @@ test.describe('estaciones', () => {
     const est = await api.crearEstacion(ecoe, 'Antigua', 1);
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
 
-    // SELECTORES-PENDIENTES: lápiz y disquete de la fila sin nombre accesible.
-    await fila(page, 'Antigua').locator('.anticon-edit').click();
+    await fila(page, 'Antigua').getByTestId('fila-editar').click();
     await page.locator('tbody').getByRole('textbox').nth(1).fill('Nueva');
-    await page.locator('tbody .anticon-save').click();
+    await page.getByTestId('fila-guardar').click();
 
     await expect(fila(page, 'Nueva')).toBeVisible();
     await expect(fila(page, 'Antigua')).toHaveCount(0);
@@ -48,9 +47,9 @@ test.describe('estaciones', () => {
     await api.crearEstacion(ecoe, 'Segunda', 2);
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
 
-    await fila(page, 'Primera').locator('.anticon-edit').click();
+    await fila(page, 'Primera').getByTestId('fila-editar').click();
     await page.locator('tbody').getByRole('textbox').first().fill('3');
-    await page.locator('tbody .anticon-save').click();
+    await page.getByTestId('fila-guardar').click();
 
     // «Primera» pasa a ser la última.
     await expect(page.locator('tbody tr.ant-table-row').last()).toContainText('Primera');
@@ -85,7 +84,7 @@ test.describe('estaciones', () => {
     );
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByRole('dialog').locator('input[type=file]').setInputFiles(fichero);
+    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
 
     for (const n of ['Madre', 'Hija', 'Suelta']) {
       await expect(page.getByRole('cell', { name: n, exact: true }).first()).toBeVisible();
@@ -99,22 +98,28 @@ test.describe('estaciones', () => {
     await expect(fila(page, 'Hija')).toContainText('Madre');
   });
 
-  // FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido con un script en el navegador:
-  //  Pasos: ECOE con una estación «Madre» → Estaciones → «+» → «Añadir estación» → escribir un nombre → abrir «Estación padre».
-  //  Esperado: la lista ofrece «Madre».
-  //  Ocurre: la WebUI pide `GET /backend/api/v1/stations?page=1&per_page=50&where={"ecoe":N}` y la API responde 200 con
-  //  `[{"name":"Madre",…}]`, pero el desplegable solo muestra «Estación no encontrada» (también al escribir en el buscador).
-  //  Sin errores de consola. Es el componente de estaciones (chunk lazy de la WebUI); el fichero fuente no está en este repo.
-  test.fixme('elegir la estación padre desde el formulario de añadir estación', async ({ page, api, nombre }) => {
+  // El desplegable «Estación padre» del cajón «Añadir estación» debe ofrecer las estaciones existentes.
+  test('elegir la estación padre desde el formulario de añadir estación', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('estaciones'));
-    await api.crearEstacion(ecoe, 'Madre', 1);
+    const madre = await api.crearEstacion(ecoe, 'Madre', 1);
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
     await botonAnadir(page).click();
     const c = cajon(page);
     await c.getByPlaceholder(PLACEHOLDER_NOMBRE).fill('Hija');
-    await c.getByText('Seleccione el padre...').click();
+    // El desplegable (`nz-select`) no tiene `data-testid`; el marcador lo tapa el input interno, así que se pulsa el propio select.
+    await c.locator('nz-select').click();
+    // Las opciones del desplegable son un overlay sin `data-testid`: se usa el texto.
+    await expect(page.getByText('Estación no encontrada')).toHaveCount(0);
     await page.locator('.ant-select-dropdown').getByText('Madre', { exact: true }).click();
     await c.getByRole('button', { name: 'Guardar' }).click();
+
     await expect(fila(page, 'Hija')).toContainText('Madre');
+    // En la API, la nueva estación tiene a «Madre» como padre.
+    await expect
+      .poll(async () => {
+        const hija = (await api.listarRecurso('stations', { ecoe: ecoe.id })).find((e) => e.name === 'Hija');
+        return hija?.parent_station?.$ref;
+      })
+      .toBe(madre.$uri);
   });
 });

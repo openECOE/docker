@@ -34,12 +34,11 @@ test.describe('áreas', () => {
     const area = await api.crearArea(ecoe, 'Original', '7');
     await page.goto(`/ecoe/${ecoe.id}/admin/areas`);
 
-    // SELECTORES-PENDIENTES: el lápiz y el disquete de la fila no tienen nombre accesible.
-    await fila(page, 'Original').locator('.anticon-edit').click();
+    await fila(page, 'Original').getByTestId('fila-editar').click();
     const campos = page.locator('tbody').getByRole('textbox');
     await campos.nth(0).fill('Editada');
     await campos.nth(1).fill('8');
-    await page.locator('tbody .anticon-save').click();
+    await page.getByTestId('fila-guardar').click();
 
     await expect(fila(page, 'Editada')).toContainText('8');
     await expect(fila(page, 'Original')).toHaveCount(0);
@@ -87,7 +86,7 @@ test.describe('áreas', () => {
 
     await page.goto(`/ecoe/${ecoe.id}/admin/areas`);
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByRole('dialog').locator('input[type=file]').setInputFiles(fichero);
+    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
 
     await expect(fila(page, 'Importada uno')).toBeVisible();
     await expect(fila(page, 'Importada dos')).toBeVisible();

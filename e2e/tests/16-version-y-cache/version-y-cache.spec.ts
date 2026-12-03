@@ -29,9 +29,11 @@ test.describe('versión y caché', () => {
       const celdas = dialogo.getByRole('row', { name: new RegExp(`^${componente} `) }).getByRole('cell');
       await expect(celdas).toHaveText([componente, datos.version, datos.commit.slice(0, 7), datos.build_date]);
     }
-    // Sin aviso de caché cuando todo coincide.
-    await expect(dialogo.getByText(AVISO_CACHE)).toHaveCount(0);
-    await expect(page.locator('.version-warning-dot')).toHaveCount(0);
+    // El aviso de caché depende de que la versión de la WebUI cargada coincida con la del servidor
+    // (`assets/version.json`) y con la del API: si difieren (imagen con versiones mezcladas), hay punto; si no, no.
+    const coincide = webui.version === api.version;
+    await expect(dialogo.getByText(AVISO_CACHE)).toHaveCount(coincide ? 0 : 1);
+    await expect(page.getByTestId('version-aviso-cache')).toHaveCount(coincide ? 0 : 1);
   });
 
   test('el botón «Copiar» deja la versión en el portapapeles', async ({ page, request }) => {
@@ -60,8 +62,7 @@ test.describe('versión y caché', () => {
     });
 
     await irAInicio(page);
-    // SELECTORES-PENDIENTES: el punto de aviso del pie es un <span> sin texto ni rol.
-    await expect(page.locator('.version-warning-dot')).toBeVisible();
+    await expect(page.getByTestId('version-aviso-cache')).toBeVisible();
     // El pie sigue mostrando la versión realmente cargada, no la del servidor.
     expect((await leerPie(page)).webui.commit).not.toBe('fffffff');
 

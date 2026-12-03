@@ -13,9 +13,8 @@ test.describe('humo', () => {
     await expect(page.getByRole('button', { name: 'Mostrar ECOES Archivadas' })).toBeVisible();
 
     // La lista de la pantalla coincide con la de la API.
-    // SELECTORES-PENDIENTES: el botón de entrar a cada ECOE solo tiene icono.
     const enApi = (await api.listarEcoes()).length;
-    await expect(page.locator('a[href$="/admin"]')).toHaveCount(enApi);
+    await expect(page.getByTestId('ecoe-abrir')).toHaveCount(enApi);
   });
 
   test('el pie muestra WebUI y API y coincide con /backend/status/version y assets/version.json', async ({

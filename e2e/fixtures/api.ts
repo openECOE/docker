@@ -134,6 +134,36 @@ export class ClienteApi {
     });
   }
 
+  /**
+   * Crea `cantidad` ECOE con nombres `<prefijo>-NNN` (en paralelo, de 10 en 10) y, si `archivar`, las archiva.
+   * La limpieza es una sola: archiva al terminar las que sigan activas con ese prefijo.
+   */
+  async crearEcoesEnLote(prefijo: string, cantidad: number, archivar = false): Promise<Ecoe[]> {
+    const org = await this.organizacionActual();
+    this.registrar(`archivar las ECOE «${prefijo}-…»`, async () => {
+      for (const e of (await this.listarEcoes()).filter((x) => x.name.startsWith(`${prefijo}-`))) {
+        await this.archivarEcoe(e.id);
+      }
+    });
+    const creadas: Ecoe[] = [];
+    for (let i = 0; i < cantidad; i += 10) {
+      const lote = await Promise.all(
+        Array.from({ length: Math.min(10, cantidad - i) }, async (_, k) => {
+          const nombre = `${prefijo}-${String(i + k + 1).padStart(3, '0')}`;
+          const r = await this.ok(
+            await this.ctx.post(`${RAIZ}/ecoes`, { data: { name: nombre, organization: { $ref: org } } }),
+            `Crear ECOE ${nombre}`,
+          );
+          const ecoe = aEcoe(await r.json());
+          if (archivar) await this.ok(await this.ctx.delete(`${RAIZ}/ecoes/${ecoe.id}`), `Archivar ECOE ${ecoe.id}`);
+          return ecoe;
+        }),
+      );
+      creadas.push(...lote);
+    }
+    return creadas;
+  }
+
   async publicarEcoe(id: number): Promise<void> {
     await this.ok(await this.ctx.post(`${RAIZ}/ecoes/${id}/publish`), `Publicar ECOE ${id}`);
   }
