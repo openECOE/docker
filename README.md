@@ -1,5 +1,7 @@
 # Imagen oficial Docker openECOE
 
+Versiones y despliegue de openECOE: aquí se preparan y publican las versiones del producto (API, WebUI e imagen one-for-all) y está la imagen one-for-all con sus ejemplos de despliegue. El código está en [openECOE-API](https://github.com/openECOE/openECOE-API) y [openECOE-WebUI-ng](https://github.com/openECOE/openECOE-WebUI-ng). Cómo se publica una versión: [RELEASING.md](RELEASING.md).
+
 Servidor funcional openECOE [disponible en Docker Hub](https://hub.docker.com/r/openecoe/one-for-all)
 
 Esta imagen esta diseñada para proporcionar un servicio con todos los componentes del proyecto openECOE unificados.
@@ -250,3 +252,5 @@ Si deseas contribuir a este proyecto, por favor envía un pull request con tus c
 ## Licencia
 
 Este proyecto está bajo la licencia GNU GPLv3. Consulta el archivo [LICENSE](/LICENSE) para más detalles.
+
+Para colaborar, consulta [CONTRIBUTING.md](CONTRIBUTING.md); para publicar versiones, [RELEASING.md](RELEASING.md).

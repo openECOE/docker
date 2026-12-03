@@ -1,0 +1,230 @@
+name: Publicar versión
+
+# Convierte una candidata vX.Y.Z-rc.N ya validada en la versión final vX.Y.Z.
+# No compila nada: retiqueta por digest las imágenes de la candidata como :X.Y.Z y :latest.
+on:
+  workflow_dispatch:
+    inputs:
+      candidata:
+        description: "Candidata vX.Y.Z-rc.N. Vacío: la última prerelease de este repo"
+        required: false
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GIT_CLIFF_VERSION: "2.6.1"
+
+jobs:
+  publicar:
+    # La aprobación se configura en Settings > Environments > production; el job espera hasta que se apruebe.
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Token de la GitHub App
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: openECOE
+          repositories: openECOE-API,openECOE-WebUI-ng,openECOE-release
+
+      - name: Determinar y validar la candidata
+        id: cand
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          INPUT_CANDIDATA: ${{ inputs.candidata }}
+        run: |
+          set -euo pipefail
+          CAND="$INPUT_CANDIDATA"
+          if [[ -z "$CAND" ]]; then
+            CAND="$(gh api 'repos/openECOE/openECOE-release/releases?per_page=30' \
+              --jq '[.[] | select(.prerelease and (.draft | not))][0].tag_name // empty')"
+            if [[ -z "$CAND" ]]; then
+              echo "::error::No hay ninguna prerelease en openECOE-release: prepara antes una candidata"
+              exit 1
+            fi
+            echo "Candidata por defecto: $CAND"
+          fi
+          if [[ ! "$CAND" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-rc\.[0-9]+$ ]]; then
+            echo "::error::La candidata '$CAND' no es válida: se esperaba vX.Y.Z-rc.N"
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+          for repo in openECOE-API openECOE-WebUI-ng openECOE-release; do
+            if ! gh api "repos/openECOE/$repo/git/ref/tags/$CAND" > /dev/null 2>&1; then
+              echo "::error::El tag $CAND no existe en $repo"
+              exit 1
+            fi
+          done
+          if gh api "repos/openECOE/openECOE-release/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "::error::La versión v$VERSION ya está publicada"
+            exit 1
+          fi
+          echo "cand=$CAND" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Login en Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Sin compilar: las imágenes finales son las mismas (mismo digest) que las de la candidata.
+      - name: Retiquetar las imágenes por digest
+        shell: bash
+        env:
+          CAND: ${{ steps.cand.outputs.cand }}
+          VERSION: ${{ steps.cand.outputs.version }}
+        run: |
+          set -euo pipefail
+          for img in openecoe/api openecoe/webui openecoe/one-for-all; do
+            digest="$(docker buildx imagetools inspect "$img:${CAND#v}" --format '{{json .Manifest}}' | jq -r '.digest')"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::No se pudo obtener el digest de $img:${CAND#v}"
+              exit 1
+            fi
+            docker buildx imagetools create -t "$img:$VERSION" -t "$img:latest" "$img@$digest"
+            for t in "$VERSION" latest; do
+              got="$(docker buildx imagetools inspect "$img:$t" --format '{{json .Manifest}}' | jq -r '.digest')"
+              if [[ "$got" != "$digest" ]]; then
+                echo "::error::$img:$t tiene el digest $got y debería tener $digest"
+                exit 1
+              fi
+            done
+            echo "$img: $VERSION y latest -> $digest"
+          done
+
+      - name: Clonar API
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-API
+          path: api
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Clonar WebUI
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-WebUI-ng
+          path: webui
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Clonar este repo
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-release
+          path: release
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Instalar git-cliff
+        run: pip install "git-cliff==${GIT_CLIFF_VERSION}"
+
+      # El tag final apunta al mismo commit que la candidata (nunca a la punta de la rama).
+      - name: Crear y empujar vX.Y.Z
+        shell: bash
+        env:
+          CAND: ${{ steps.cand.outputs.cand }}
+          VERSION: ${{ steps.cand.outputs.version }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "${SLUG}[bot]"
+          git config --global user.email "${SLUG}[bot]@users.noreply.github.com"
+          for d in api webui release; do
+            commit="$(git -C "$d" rev-list -n1 "$CAND")"
+            git -C "$d" tag -a "v$VERSION" "$commit" -m "v$VERSION"
+            git -C "$d" push origin "refs/tags/v$VERSION"
+            echo "Tag v$VERSION en $d -> ${commit::7}"
+          done
+
+      - name: Notas de las releases
+        shell: bash
+        env:
+          VERSION: ${{ steps.cand.outputs.version }}
+        run: |
+          set -euo pipefail
+          # git-cliff, desde la versión final anterior hasta vX.Y.Z (el tag ya existe); sin encabezados de versión.
+          for d in api webui release; do
+            (cd "$d" && git checkout -q "v$VERSION" && git cliff --latest --strip header | grep -v '^## \[' > "../notas-$d.md" || true)
+          done
+          {
+            for pair in "API:api" "WebUI:webui" "Imagen one-for-all:release"; do
+              echo "## ${pair%%:*}"; echo; cat "notas-${pair##*:}.md"; echo
+            done
+          } > notas.md
+
+      - name: Publicar las Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ steps.cand.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --repo openECOE/openECOE-API --verify-tag --title "openECOE API v$VERSION" --notes-file notas-api.md
+          gh release create "v$VERSION" --repo openECOE/openECOE-WebUI-ng --verify-tag --title "openECOE WebUI v$VERSION" --notes-file notas-webui.md
+          gh release create "v$VERSION" --repo openECOE/openECOE-release --verify-tag --latest --title "openECOE v$VERSION" --notes-file notas.md
+
+      # PR docs(changelog): antepone la sección nueva al CHANGELOG.md de cada repo (rama changelog/vX.Y.Z desde main).
+      - name: Abrir los PR del changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ steps.cand.outputs.version }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          for pair in "openECOE-API:api" "openECOE-WebUI-ng:webui" "openECOE-release:release"; do
+            repo="${pair%%:*}"; d="${pair##*:}"
+            (cd "$d" && git checkout -q "v$VERSION" && git cliff --latest --strip header > "../seccion-$d.md")
+            cd "$d"
+            git switch -q -c "changelog/v$VERSION" origin/main
+            python3 - "../seccion-$d.md" <<'PY'
+          import re, sys
+          seccion = open(sys.argv[1], encoding="utf-8").read().strip() + "\n\n"
+          try:
+              actual = open("CHANGELOG.md", encoding="utf-8").read()
+          except FileNotFoundError:
+              actual = "# Changelog\n\n"
+          m = re.search(r"^## ", actual, re.M)
+          nuevo = actual[:m.start()] + seccion + actual[m.start():] if m else actual.rstrip("\n") + "\n\n" + seccion
+          open("CHANGELOG.md", "w", encoding="utf-8").write(nuevo)
+          PY
+            git add CHANGELOG.md
+            # -s: Signed-off-by del bot, para que pase la comprobación DCO.
+            git -c user.name="${SLUG}[bot]" -c user.email="${SLUG}[bot]@users.noreply.github.com" \
+              commit -s -m "docs(changelog): v$VERSION"
+            git push origin "changelog/v$VERSION"
+            gh pr create --repo "openECOE/$repo" --base main --head "changelog/v$VERSION" \
+              --title "docs(changelog): v$VERSION" \
+              --body "Añade al CHANGELOG.md la sección de la versión v$VERSION, generada con git-cliff."
+            cd ..
+          done
+
+      - name: Resumen
+        shell: bash
+        env:
+          CAND: ${{ steps.cand.outputs.cand }}
+          VERSION: ${{ steps.cand.outputs.version }}
+        run: |
+          {
+            echo "## Versión v$VERSION publicada"
+            echo
+            echo "- Candidata de origen: \`$CAND\` (mismo commit y mismo digest de imagen)."
+            echo "- Imágenes: \`openecoe/api\`, \`openecoe/webui\` y \`openecoe/one-for-all\` con \`:$VERSION\` y \`:latest\`."
+            echo "- Release: https://github.com/openECOE/openECOE-release/releases/tag/v$VERSION"
+            echo "- Pendiente: fusionar los PR \`docs(changelog): v$VERSION\` de los tres repos."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,188 @@
+name: Preparar candidata
+
+# Crea el tag vX.Y.Z-rc.N en API, WebUI y este repo (los tres a la vez) y la prerelease de este repo.
+# Los tags se empujan con el token de la GitHub App para que se lancen los workflows de cada repo.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión X.Y.Z. Vacío: se calcula con git-cliff a partir de los commits convencionales"
+        required: false
+        type: string
+      rama:
+        description: "Rama sobre la que se etiqueta (main, o release/X.Y para una corrección urgente)"
+        required: false
+        default: main
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GIT_CLIFF_VERSION: "2.6.1"
+
+jobs:
+  candidata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Token de la GitHub App
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: openECOE
+          repositories: openECOE-API,openECOE-WebUI-ng,openECOE-release
+
+      - name: Clonar API
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-API
+          ref: ${{ inputs.rama || 'main' }}
+          path: api
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Clonar WebUI
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-WebUI-ng
+          ref: ${{ inputs.rama || 'main' }}
+          path: webui
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Clonar este repo
+        uses: actions/checkout@v7
+        with:
+          repository: openECOE/openECOE-release
+          ref: ${{ inputs.rama || 'main' }}
+          path: release
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Instalar git-cliff
+        run: pip install "git-cliff==${GIT_CLIFF_VERSION}"
+
+      - name: Calcular versión y número de candidata
+        id: ver
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          final='^[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ -n "$INPUT_VERSION" ]]; then
+            if [[ ! "$INPUT_VERSION" =~ $final ]]; then
+              echo "::error::La versión '$INPUT_VERSION' no es válida: se esperaba X.Y.Z (por ejemplo 1.2.0)"
+              exit 1
+            fi
+            VERSION="$INPUT_VERSION"
+          else
+            candidates=()
+            for d in api webui release; do
+              last="$(git -C "$d" tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)"
+              if [[ -z "$last" ]]; then
+                echo "::warning::$d no tiene ninguna versión final: no se puede calcular; indica la versión a mano"
+                continue
+              fi
+              next="$(cd "$d" && git cliff --bumped-version)"
+              if [[ "$next" == "$last" ]]; then
+                echo "$d: sin cambios convencionales desde $last"
+                continue
+              fi
+              echo "$d: $last -> $next"
+              candidates+=("${next#v}")
+            done
+            if (( ${#candidates[@]} == 0 )); then
+              echo "::error::Ningún repo tiene cambios convencionales (feat, fix, perf...) desde su última versión final. Indica la versión a mano si hace falta."
+              exit 1
+            fi
+            VERSION="$(printf '%s\n' "${candidates[@]}" | sort -V | tail -n1)"
+          fi
+
+          max=0
+          for d in api webui release; do
+            while read -r t; do
+              n="${t##*-rc.}"
+              if (( n > max )); then max="$n"; fi
+            done < <(git -C "$d" tag --list "v${VERSION}-rc.*" | grep -E "^v${VERSION//./\\.}-rc\.[0-9]+$" || true)
+          done
+          N=$((max + 1))
+          TAG="v${VERSION}-rc.${N}"
+          for d in api webui release; do
+            if git -C "$d" rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+              echo "::error::El tag $TAG ya existe en $d"
+              exit 1
+            fi
+          done
+          echo "Candidata: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Crear y empujar los tags
+        shell: bash
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "${SLUG}[bot]"
+          git config --global user.email "${SLUG}[bot]@users.noreply.github.com"
+          for d in api webui release; do
+            git -C "$d" tag -a "$TAG" -m "$TAG"
+          done
+          for d in api webui release; do
+            git -C "$d" push origin "refs/tags/$TAG"
+            echo "Tag $TAG empujado en $d ($(git -C "$d" rev-parse --short "$TAG^{}"))"
+          done
+
+      - name: Notas de la candidata
+        shell: bash
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            for pair in "API:api" "WebUI:webui" "Imagen one-for-all:release"; do
+              title="${pair%%:*}"; d="${pair##*:}"
+              echo "## $title"
+              echo
+              # Sin el encabezado de versión de git-cliff: la versión ya está en el título.
+              (cd "$d" && git cliff --unreleased --tag "$TAG" --strip header | grep -v '^## \[' || true)
+              echo
+            done
+          } > notas.md
+          cat notas.md
+
+      - name: Crear la prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo openECOE/openECOE-release --verify-tag --prerelease \
+            --title "openECOE $TAG" --notes-file notas.md
+
+      - name: Resumen
+        shell: bash
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          {
+            echo "## Candidata $TAG"
+            echo
+            echo "- Tags creados en openECOE-API, openECOE-WebUI-ng y openECOE-release."
+            echo "- Prerelease: https://github.com/openECOE/openECOE-release/releases/tag/$TAG"
+            echo "- Imágenes esperadas en UAT: \`openecoe/api:${TAG#v}\`, \`openecoe/webui:${TAG#v}\` y \`openecoe/one-for-all:${TAG#v}\` (más \`:uat\`)."
+            echo "- Siguiente paso: validar en UAT y lanzar «Publicar versión»."
+          } >> "$GITHUB_STEP_SUMMARY"
