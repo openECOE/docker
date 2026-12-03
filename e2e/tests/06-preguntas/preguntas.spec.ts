@@ -7,18 +7,6 @@ import { borrarFila, cajon, csv } from '../../fixtures/pantalla';
 // Sección 06 · preguntas (detalle de estación): bloques, tipos de pregunta, puntos a 0 (F5),
 // total sin NaN, formulario inválido, orden, vista previa e importación CSV.
 
-/**
- * FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido en el navegador:
- *  Pasos: estación → «Añadir bloque» → nombre → «Siguiente» → una pregunta con referencia, área, descripción y puntos →
- *  «Continuar» → «Guardar».
- *  Esperado: el bloque y la pregunta se guardan sin errores.
- *  Ocurre: se guardan bien (POST /blocks y POST /questions con 200), pero en consola salen DOS veces
- *  «Error no controlado: TypeError: Cannot read properties of undefined (reading 'description')» con la traza
- *  `at At (…/11-es2015.4d13611e2e997f06256a.js:1:851480)` (chunk lazy del detalle de estación; fuente no incluida en este repo).
- * Los tests que usan el asistente lo toleran; el fixme de abajo lo reclama.
- */
-const ERROR_ASISTENTE = /Error no controlado.*reading 'description'/s;
-
 interface Entorno {
   ecoe: Ecoe;
   area: any;
@@ -64,7 +52,7 @@ interface DatosPregunta {
 
 /** Elige una opción de un `nz-select` abierto (las opciones no tienen rol accesible). */
 async function elegirOpcion(page: Page, texto: string): Promise<void> {
-  // SELECTORES-PENDIENTES: las opciones de nz-select son <nz-option-item> sin rol «option».
+  // SELECTORES-PENDIENTES: las opciones de nz-select son <nz-option-item> sin rol «option» ni `data-testid`.
   await page.locator('.ant-select-dropdown').getByText(texto, { exact: true }).click();
 }
 
@@ -72,10 +60,10 @@ async function elegirOpcion(page: Page, texto: string): Promise<void> {
 async function rellenarPregunta(page: Page, d: DatosPregunta): Promise<void> {
   const c = cajon(page);
   await c.getByPlaceholder('Referencia').fill(d.referencia);
-  await c.locator('nz-select').first().click();
+  await c.getByTestId('pregunta-area').click();
   await elegirOpcion(page, 'Anamnesis');
   if (d.tipo && d.tipo !== 'Respuesta única') {
-    await c.locator('nz-select').nth(1).click();
+    await c.getByTestId('pregunta-tipo').click();
     await elegirOpcion(page, d.tipo);
   }
   await c.getByPlaceholder('Descripción...').first().fill(d.descripcion);
@@ -95,9 +83,7 @@ test.describe('preguntas · bloques', () => {
     page,
     api,
     nombre,
-    permitirConsola,
   }) => {
-    permitirConsola(ERROR_ASISTENTE);
     const e = await entorno(api, nombre);
     await page.goto(urlEstacion(e));
     await page.getByRole('button', { name: 'Añadir bloque' }).click();
@@ -123,8 +109,8 @@ test.describe('preguntas · bloques', () => {
     expect(q.max_points).toBe(2);
   });
 
-  test.fixme('crear un bloque con el asistente no produce errores de consola', async ({ page, api, nombre }) => {
-    // FIXME(app): ver la evidencia en ERROR_ASISTENTE.
+  test('crear un bloque con el asistente no produce errores de consola', async ({ page, api, nombre }) => {
+    // La vigilancia de consola (fixture automática) falla el test si el asistente lanza algún error.
     const e = await entorno(api, nombre);
     await page.goto(urlEstacion(e));
     await page.getByRole('button', { name: 'Añadir bloque' }).click();
@@ -135,16 +121,16 @@ test.describe('preguntas · bloques', () => {
     await c.getByRole('button', { name: 'Continuar' }).click();
     await c.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Bloque sin errores', { exact: true })).toBeVisible();
+    await expect.poll(async () => (await preguntasDe(api, e)).length).toBe(1);
   });
 
   test('editar el nombre de un bloque', async ({ page, api, nombre }) => {
     const e = await entorno(api, nombre);
     const b = await api.crearBloque(e.estacion, 'Bloque viejo', 1);
     await page.goto(urlEstacion(e));
-    // SELECTORES-PENDIENTES: lápiz y disquete de la fila sin nombre accesible.
-    await page.getByRole('row').filter({ hasText: 'Bloque viejo' }).locator('.anticon-edit').click();
+    await page.getByRole('row').filter({ hasText: 'Bloque viejo' }).getByTestId('fila-editar').click();
     await page.locator('tbody').getByRole('textbox').nth(1).fill('Bloque nuevo');
-    await page.locator('tbody .anticon-save').click();
+    await page.getByTestId('fila-guardar').click();
     await expect(page.getByRole('cell', { name: 'Bloque nuevo', exact: true })).toBeVisible();
     await expect.poll(async () => (await api.leerRecurso(b.$uri)).name).toBe('Bloque nuevo');
   });
@@ -206,7 +192,7 @@ test.describe('preguntas · tipos y puntos', () => {
     const p = await api.crearPregunta(e.estacion, b, e.area, 1, radio('E1', 'Editable', [2, 1]), 2);
     await abrirBloque(page, e, 'Bloque editar');
 
-    await page.getByRole('row').filter({ hasText: 'Editable' }).first().locator('.anticon-edit').click();
+    await page.getByRole('row').filter({ hasText: 'Editable' }).first().getByTestId('fila-editar').click();
     const c = cajon(page);
     await expect(c.getByText('Editar pregunta')).toBeVisible();
     await c.getByPlaceholder('Puntos').nth(0).fill('0');
@@ -225,7 +211,7 @@ test.describe('preguntas · tipos y puntos', () => {
     await abrirBloque(page, e, 'Bloque total');
     await page.getByRole('button', { name: 'Añadir pregunta' }).first().click();
     const c = cajon(page);
-    const total = c.getByRole('heading', { name: /Puntos$/ });
+    const total = c.getByTestId('pregunta-total-puntos');
 
     await expect(total).toHaveText(/^\s*0\s*Puntos\s*$/);
     await c.getByPlaceholder('Puntos').first().fill('5');
@@ -261,8 +247,7 @@ test.describe('preguntas · tipos y puntos', () => {
     await api.crearPregunta(e.estacion, b, e.area, 2, radio('O2', 'Segunda pregunta', [1]), 1);
     await abrirBloque(page, e, 'Bloque orden');
 
-    // SELECTORES-PENDIENTES: el asa de arrastre es un icono «swap» sin nombre accesible.
-    const asa = (texto: string) => page.getByRole('row').filter({ hasText: texto }).last().locator('.anticon-swap');
+    const asa = (texto: string) => page.getByRole('row').filter({ hasText: texto }).last().getByTestId('pregunta-asa-orden');
     const origen = (await asa('Segunda pregunta').boundingBox())!;
     const destino = (await asa('Primera pregunta').boundingBox())!;
     await page.mouse.move(origen.x + origen.width / 2, origen.y + origen.height / 2);
@@ -283,8 +268,7 @@ test.describe('preguntas · tipos y puntos', () => {
     await abrirBloque(page, e, 'Bloque vista');
 
     await page.getByRole('row').filter({ hasText: 'Con vista previa' }).first().getByText('2 Opciones').click();
-    // SELECTORES-PENDIENTES: el interruptor de vista previa (nz-switch) no tiene rol ni nombre.
-    const interruptor = page.getByRole('row').filter({ hasText: 'Opción 1' }).last().locator('button.ant-switch');
+    const interruptor = page.getByRole('row').filter({ hasText: 'Opción 1' }).last().getByTestId('opcion-vista-previa').locator('button');
     await expect(interruptor).not.toHaveClass(/ant-switch-checked/);
     await interruptor.click();
     await expect(interruptor).toHaveClass(/ant-switch-checked/);
@@ -308,7 +292,7 @@ test.describe('preguntas · importar CSV', () => {
     );
     await page.goto(urlEstacion(e));
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByRole('dialog').locator('input[type=file]').setInputFiles(fichero);
+    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
 
     await expect(page.getByText('Bloque CSV', { exact: true })).toBeVisible();
     await expect.poll(async () => (await preguntasDe(api, e)).length).toBe(2);

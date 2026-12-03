@@ -98,14 +98,32 @@ export class ClienteApi {
     });
   }
 
+  /**
+   * Recorre todas las páginas de un listado (la API admite como máximo 200 por página).
+   * Termina con una página incompleta, al leer `X-Total-Count` elementos o con un 404 en una página > 1
+   * (Flask-Potion responde 404, no una lista vacía, al pedir una página que no existe). Un 404 en la página 1 es un error.
+   */
+  private async todasLasPaginas(ruta: string, accion: string): Promise<any[]> {
+    const POR_PAGINA = 200;
+    const todos: any[] = [];
+    for (let pagina = 1; ; pagina++) {
+      const sep = ruta.includes('?') ? '&' : '?';
+      const r = await this.ctx.get(`${ruta}${sep}page=${pagina}&per_page=${POR_PAGINA}`);
+      if (r.status() === 404 && pagina > 1) return todos;
+      await this.ok(r, accion);
+      const datos: any[] = await r.json();
+      todos.push(...datos);
+      const total = Number(r.headers()['x-total-count']);
+      if (datos.length < POR_PAGINA || (Number.isFinite(total) && todos.length >= total)) return todos;
+    }
+  }
+
   async listarEcoes(): Promise<Ecoe[]> {
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/ecoes?per_page=200`), 'Listar ECOE');
-    return (await r.json()).map(aEcoe);
+    return (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).map(aEcoe);
   }
 
   async listarArchivadas(): Promise<Ecoe[]> {
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/ecoes/archive?per_page=200`), 'Listar ECOE archivadas');
-    return (await r.json()).map(aEcoe);
+    return (await this.todasLasPaginas(`${RAIZ}/ecoes/archive`, 'Listar ECOE archivadas')).map(aEcoe);
   }
 
   /** Busca una ECOE por nombre exacto, entre las activas y las archivadas. */
@@ -132,6 +150,36 @@ export class ClienteApi {
       const e = await this.ecoePorNombre(nombre);
       if (e && e.status !== 'ARCHIVED') await this.archivarEcoe(e.id);
     });
+  }
+
+  /**
+   * Crea `cantidad` ECOE con nombres `<prefijo>-NNN` (en paralelo, de 10 en 10) y, si `archivar`, las archiva.
+   * La limpieza es una sola: archiva al terminar las que sigan activas con ese prefijo.
+   */
+  async crearEcoesEnLote(prefijo: string, cantidad: number, archivar = false): Promise<Ecoe[]> {
+    const org = await this.organizacionActual();
+    this.registrar(`archivar las ECOE «${prefijo}-…»`, async () => {
+      for (const e of (await this.listarEcoes()).filter((x) => x.name.startsWith(`${prefijo}-`))) {
+        await this.archivarEcoe(e.id);
+      }
+    });
+    const creadas: Ecoe[] = [];
+    for (let i = 0; i < cantidad; i += 10) {
+      const lote = await Promise.all(
+        Array.from({ length: Math.min(10, cantidad - i) }, async (_, k) => {
+          const nombre = `${prefijo}-${String(i + k + 1).padStart(3, '0')}`;
+          const r = await this.ok(
+            await this.ctx.post(`${RAIZ}/ecoes`, { data: { name: nombre, organization: { $ref: org } } }),
+            `Crear ECOE ${nombre}`,
+          );
+          const ecoe = aEcoe(await r.json());
+          if (archivar) await this.ok(await this.ctx.delete(`${RAIZ}/ecoes/${ecoe.id}`), `Archivar ECOE ${ecoe.id}`);
+          return ecoe;
+        }),
+      );
+      creadas.push(...lote);
+    }
+    return creadas;
   }
 
   async publicarEcoe(id: number): Promise<void> {
@@ -173,9 +221,8 @@ export class ClienteApi {
   }
 
   async listarRecurso(recurso: string, donde: object = {}): Promise<any[]> {
-    const q = Object.keys(donde).length ? `&where=${encodeURIComponent(JSON.stringify(donde))}` : '';
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/${recurso}?per_page=200${q}`), `Listar ${recurso}`);
-    return r.json();
+    const q = Object.keys(donde).length ? `?where=${encodeURIComponent(JSON.stringify(donde))}` : '';
+    return this.todasLasPaginas(`${RAIZ}/${recurso}${q}`, `Listar ${recurso}`);
   }
 
   async leerRecurso(uri: string): Promise<any> {

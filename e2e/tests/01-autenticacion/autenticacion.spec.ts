@@ -42,8 +42,7 @@ test.describe('autenticación', () => {
     const clave = campoClave(page);
     await clave.fill('secreto-e2e');
     await expect(clave).toHaveAttribute('type', 'password');
-    // SELECTORES-PENDIENTES: el ojo de la contraseña no tiene nombre accesible.
-    const ojo = page.locator('.eye-icon');
+    const ojo = page.getByTestId('login-ver-contrasena');
     await ojo.click();
     await expect(clave).toHaveAttribute('type', 'text');
     await expect(clave).toHaveValue('secreto-e2e');
@@ -51,26 +50,30 @@ test.describe('autenticación', () => {
     await expect(clave).toHaveAttribute('type', 'password');
   });
 
-  // FIXME(app) — demostrado el 2026-12-03 contra la imagen :uat (WebUI bdba3cb), reproducido en el navegador:
-  //  Pasos: login → menú de usuario → «Cerrar sesión».
-  //  Esperado: vuelve al login sin errores de consola.
-  //  Ocurre: vuelve al login, pero en consola sale «Error no controlado: Error: Uncaught (in promise): TypeError: Illegal
-  //  invocation» (traza en polyfills-es2015.*.js, zone.js) o, según el momento, «TypeError: Cannot read properties of null
-  //  (reading 'user')» desde `set userData` → `changeUser` (main-es2015.*.js); el servicio de usuario de la WebUI.
-  //  El test funcional de cierre de sesión tolera SOLO esos errores; el fixme de abajo los reclama.
-  const ERROR_CERRAR_SESION = /Error no controlado.*(Illegal invocation|Cannot read properties of null \(reading 'user'\))/s;
-
-  async function cerrarSesion(page: Page) {
+  /**
+   * Entra, visita en la propia aplicación (sin recargar) los Ajustes y Usuarios, y cierra sesión.
+   * Sin recargar, las suscripciones de esas pantallas siguen vivas al cerrar sesión: es el caso que falló
+   * en la WebUI (`userDataChange` emitía `null` y varios suscriptores no lo toleraban).
+   */
+  async function cerrarSesion(page: Page, visitandoAntes: boolean) {
     await entrar(page);
-    // SELECTORES-PENDIENTES: el menú de usuario solo es un enlace con el nombre.
-    await page.locator('app-usermenu a').click();
-    await page.getByText('Cerrar sesión').click();
+    if (visitandoAntes) {
+      await page.getByTestId('menu-usuario').click();
+      await page.getByText('Ajustes', { exact: true }).click();
+      await expect(page).toHaveURL(/\/control-panel\/personal-data$/);
+      await page.getByText('Usuarios', { exact: true }).first().click();
+      await expect(page).toHaveURL(/\/control-panel\/users$/);
+      // Espera a que la pantalla termine de cargar: si se abre el menú de usuario antes, se cierra solo al llegar los datos.
+      await expect(page.getByRole('row').filter({ hasText: email() })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+    }
+    await page.getByTestId('menu-usuario').click();
+    await page.getByText('Cerrar sesión', { exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
   }
 
-  test('cerrar sesión vuelve al login y cierra el acceso', async ({ page, permitirConsola }) => {
-    permitirConsola(ERROR_CERRAR_SESION);
-    await cerrarSesion(page);
+  test('cerrar sesión vuelve al login y cierra el acceso', async ({ page }) => {
+    await cerrarSesion(page, false);
     await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
 
     // Ya sin sesión, la lista de ECOE no se puede ver.
@@ -78,9 +81,10 @@ test.describe('autenticación', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test.fixme('cerrar sesión no produce errores de consola', async ({ page }) => {
-    // FIXME(app): TypeError («reading 'user'» o «Illegal invocation») al cerrar sesión (WebUI, servicio de usuario).
-    await cerrarSesion(page);
+  test('cerrar sesión tras visitar Usuarios y el panel de control no produce errores de consola', async ({ page }) => {
+    // La vigilancia de consola (fixture automática) falla el test si hay algún error.
+    await cerrarSesion(page, true);
+    await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
   });
 
   test('una ruta protegida sin sesión vuelve al login', async ({ page }) => {

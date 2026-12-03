@@ -83,9 +83,11 @@ UAT de forma explícita.
   `E2E-Org-auxiliar` del cambio de organización se reutiliza entre ejecuciones (no se puede borrar una
   organización que ha tenido ECOE). Cambiar de organización se guarda en el servidor: el test devuelve al
   administrador a la suya al terminar. Por eso conviene el entorno desechable (`npm run e2e:limpio`).
-- **Fallos reales de la aplicación:** se marcan con `test.fixme` y el motivo; no se ocultan.
+- **Fallos reales de la aplicación:** se marcan con `test.fixme` y el motivo; no se ocultan. Hoy no hay ninguno
+  (los 4 de F17 se corrigieron en f18). Para comprobar que los tests los detectan, `E2E_IMAGEN=uat npm run e2e:limpio`
+  (imagen sin corregir) debe fallar en ellos; `E2E_IMAGEN=f18` (imagen corregida) debe pasar todo.
 - **Selectores:** `getByRole`, `getByLabel`, `getByPlaceholder` o `getByText` con nombres
-  visibles. Nada de `#cdk-overlay-N` ni posiciones. Lo que no se pueda localizar así se anota en
+  visibles, o `getByTestId` donde la WebUI tiene `data-testid`. Nada de `#cdk-overlay-N` ni posiciones. Lo que no se pueda localizar así se anota en
   `SELECTORES-PENDIENTES.md` con el `data-testid` propuesto.
 
 ## Añadir un test

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
-import { abrirCrearEcoe, cajonAbierto, irAInicio, tarjetaEcoe } from '../../fixtures/pantalla';
+import { abrirCrearEcoe, cajonAbierto, cajonCrearEcoe, irAInicio, tarjetaEcoe } from '../../fixtures/pantalla';
 
 // Sección 03 · ciclo de vida de una ECOE. Cada test crea sus datos por la API (o desde
 // la pantalla, si es lo que se prueba) y la limpieza archiva lo creado al terminar.
@@ -14,7 +14,7 @@ test.describe('ECOE · ciclo de vida', () => {
     await irAInicio(page);
     const campo = await abrirCrearEcoe(page);
     await campo.fill(n);
-    await cajonAbierto(page).getByRole('button', { name: 'Crear' }).click();
+    await cajonCrearEcoe(page).getByRole('button', { name: 'Crear' }).click();
 
     await expect(tarjetaEcoe(page, n)).toBeVisible();
     await expect.poll(() => api.estadoEcoe(n)).toBe('DRAFT');
@@ -25,17 +25,17 @@ test.describe('ECOE · ciclo de vida', () => {
     await api.crearEcoe(n);
     await irAInicio(page);
     const campo = await abrirCrearEcoe(page);
-    const crear = cajonAbierto(page).getByRole('button', { name: 'Crear' });
+    const crear = cajonCrearEcoe(page).getByRole('button', { name: 'Crear' });
 
     for (const variante of [n, n.toUpperCase(), n.toLowerCase(), `  ${n}  `]) {
       await campo.fill(variante);
-      await expect(cajonAbierto(page).getByText(AVISO_REPETIDO), `«${variante}»`).toBeVisible();
+      await expect(cajonCrearEcoe(page).getByText(AVISO_REPETIDO), `«${variante}»`).toBeVisible();
       await expect(crear).toBeDisabled();
     }
 
     // Un nombre distinto sí se admite.
     await campo.fill(`${n}-otra`);
-    await expect(cajonAbierto(page).getByText(AVISO_REPETIDO)).toBeHidden();
+    await expect(cajonCrearEcoe(page).getByText(AVISO_REPETIDO)).toBeHidden();
     await expect(crear).toBeEnabled();
     // Y en la API sigue habiendo una sola.
     expect((await api.listarEcoes()).filter((e) => e.name === n)).toHaveLength(1);
@@ -55,8 +55,8 @@ test.describe('ECOE · ciclo de vida', () => {
     await irAInicio(page);
     const campo = await abrirCrearEcoe(page);
     await campo.fill(n.toUpperCase());
-    await expect(cajonAbierto(page).getByText(AVISO_REPETIDO)).toBeVisible();
-    await expect(cajonAbierto(page).getByRole('button', { name: 'Crear' })).toBeDisabled();
+    await expect(cajonCrearEcoe(page).getByText(AVISO_REPETIDO)).toBeVisible();
+    await expect(cajonCrearEcoe(page).getByRole('button', { name: 'Crear' })).toBeDisabled();
   });
 
   test('renombrar desde la información de la ECOE', async ({ page, api, nombre }) => {
@@ -66,14 +66,14 @@ test.describe('ECOE · ciclo de vida', () => {
     api.limpiarEcoe(nuevo);
 
     await irAInicio(page);
-    await tarjetaEcoe(page, n).getByRole('link').click();
+    await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${ecoe.id}/admin$`));
-    // SELECTORES-PENDIENTES: el lápiz de renombrar no tiene nombre accesible.
-    await page.locator('.ant-page-header-heading-title a:has(.anticon-edit)').click();
+    await page.getByTestId('ecoe-renombrar').click();
+    // El cajón de renombrar de la información de la ECOE no lleva `data-testid`.
     await cajonAbierto(page).getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
     await cajonAbierto(page).getByRole('button', { name: 'Guardar' }).click();
 
-    await expect(page.locator('.ant-page-header-heading-title', { hasText: nuevo })).toBeVisible();
+    await expect(page.getByTestId('ecoe-titulo')).toContainText(nuevo);
     await expect.poll(() => api.ecoePorNombre(nuevo).then((e) => e?.id)).toBe(ecoe.id);
     expect(await api.ecoePorNombre(n)).toBeUndefined();
   });
@@ -84,8 +84,7 @@ test.describe('ECOE · ciclo de vida', () => {
     api.limpiarEcoe(`${n} Copia`);
 
     await irAInicio(page);
-    // SELECTORES-PENDIENTES: las acciones de la tarjeta (editar, exportar, duplicar) solo son iconos.
-    await tarjetaEcoe(page, n).locator('a:has(.anticon-copy)').click();
+    await tarjetaEcoe(page, n).getByTestId('ecoe-duplicar').click();
     await expect(page.getByText('ECOE duplicada correctamente')).toBeVisible();
     await expect(tarjetaEcoe(page, `${n} Copia`)).toBeVisible();
     await expect.poll(() => api.estadoEcoe(`${n} Copia`)).toBe('DRAFT');
@@ -100,7 +99,7 @@ test.describe('ECOE · ciclo de vida', () => {
     await irAInicio(page);
     const [descarga] = await Promise.all([
       page.waitForEvent('download'),
-      tarjetaEcoe(page, n).locator('a:has(.anticon-download)').click(),
+      tarjetaEcoe(page, n).getByTestId('ecoe-exportar').click(),
     ]);
     expect(descarga.suggestedFilename()).toBe(`${n}.ecoe`);
     const fichero = testInfo.outputPath(descarga.suggestedFilename());
@@ -110,8 +109,7 @@ test.describe('ECOE · ciclo de vida', () => {
     );
 
     await abrirCrearEcoe(page);
-    // SELECTORES-PENDIENTES: la zona de arrastrar fichero tiene un input oculto sin etiqueta.
-    await cajonAbierto(page).locator('input[type=file]').setInputFiles(fichero);
+    await page.getByTestId('ecoe-importar-fichero').locator('input[type=file]').setInputFiles(fichero);
     const dialogo = page.getByRole('dialog');
     await dialogo.getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(importada);
     await dialogo.getByRole('button', { name: 'Aceptar' }).click();
@@ -126,9 +124,8 @@ test.describe('ECOE · ciclo de vida', () => {
     const ecoe = await api.crearEcoe(n);
 
     await irAInicio(page);
-    await tarjetaEcoe(page, n).getByRole('link').click();
-    // SELECTORES-PENDIENTES: «Archivar ECOE» y «Publicar ECOE» son <a> sin rol de botón.
-    await page.getByText('Archivar ECOE').click();
+    await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
+    await page.getByTestId('ecoe-archivar').click();
     await page.getByRole('button', { name: 'Archivar', exact: true }).click();
 
     // Vuelve a la lista y la ECOE ya no está entre las activas; la API la da por archivada.
@@ -144,18 +141,18 @@ test.describe('ECOE · ciclo de vida', () => {
     expect(await api.estadoEcoe(n)).toBe('DRAFT');
   });
 
-  // FIXME(app): la pantalla de inicio solo pide la primera página de 50 archivadas (orden ascendente,
-  // `ECOE.archive({page:1, perPage:50})` en home.component.ts) y las activas con perPage 100. Con más de
-  // 50 archivadas, las nuevas no aparecen y no se pueden restaurar desde la pantalla. Se corregirá en la
-  // WebUI en otro change; entonces se quita el fixme.
-  test.fixme('archivar, ver archivadas y restaurar desde la pantalla (límite de 50 archivadas en inicio)', async ({ page, api, nombre }) => {
+  // La pantalla de inicio debe mostrar TODAS las ECOE, no solo la primera página (antes: 50 archivadas
+  // en orden ascendente y 100 activas). Las archivadas se muestran de la más reciente a la más antigua.
+  test('con más de 50 archivadas, la que se archiva desde la pantalla aparece y se puede restaurar', async ({ page, api, nombre }) => {
+    test.setTimeout(120_000);
+    const prefijo = nombre('arch');
+    await api.crearEcoesEnLote(prefijo, 55, true);
     const n = nombre('ecoe');
     const ecoe = await api.crearEcoe(n);
 
     await irAInicio(page);
-    await tarjetaEcoe(page, n).getByRole('link').click();
-    // SELECTORES-PENDIENTES: «Archivar ECOE» y «Publicar ECOE» son <a> sin rol de botón.
-    await page.getByText('Archivar ECOE').click();
+    await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
+    await page.getByTestId('ecoe-archivar').click();
     await page.getByRole('button', { name: 'Archivar', exact: true }).click();
 
     // Vuelve a la lista: ya no está entre las activas…
@@ -163,11 +160,14 @@ test.describe('ECOE · ciclo de vida', () => {
     await expect(tarjetaEcoe(page, n)).toHaveCount(0);
     await expect.poll(() => api.estadoEcoe(n)).toBe('ARCHIVED');
 
-    // …pero sí entre las archivadas, con su botón de restaurar.
+    // …pero sí entre las archivadas (que son más de 50), la primera por ser la más reciente.
     await page.getByRole('button', { name: 'Mostrar ECOES Archivadas' }).click();
     const archivada = tarjetaEcoe(page, n);
     await expect(archivada).toBeVisible();
-    await archivada.getByText('Restaurar ECOE').click();
+    await expect(page.getByTestId('ecoe-tarjeta').first()).toHaveAttribute('data-ecoe-nombre', n);
+    // Se muestran todas las de este test (55 + la archivada ahora), no solo una página.
+    await expect(page.locator(`[data-testid="ecoe-tarjeta"][data-ecoe-nombre^="${prefijo}-"]`)).toHaveCount(55);
+    await archivada.getByTestId('ecoe-restaurar').click();
 
     // Al restaurar, la pantalla vuelve a la lista de activas y la ECOE está en ella.
     await expect(page.getByRole('button', { name: 'Mostrar ECOES Archivadas' })).toBeVisible();
@@ -176,20 +176,30 @@ test.describe('ECOE · ciclo de vida', () => {
     expect((await api.listarEcoes()).some((e) => e.id === ecoe.id)).toBe(true);
   });
 
+  test('con más de 100 activas, la lista de inicio las muestra todas', async ({ page, api, nombre }) => {
+    test.setTimeout(120_000);
+    const prefijo = nombre('act');
+    const creadas = await api.crearEcoesEnLote(prefijo, 105);
+
+    await irAInicio(page);
+    const propias = page.locator(`[data-testid="ecoe-tarjeta"][data-ecoe-nombre^="${prefijo}-"]`);
+    await expect(propias).toHaveCount(105);
+    await expect(tarjetaEcoe(page, creadas[creadas.length - 1].name)).toBeVisible();
+  });
 
   test('publicar y pasar a borrador desde la información de la ECOE', async ({ page, api, nombre }) => {
     const n = nombre('ecoe');
     await api.crearEcoe(n);
 
     await irAInicio(page);
-    await tarjetaEcoe(page, n).getByRole('link').click();
-    await page.getByText('Publicar ECOE').click();
-    await expect(page.getByText('Poner en borrador')).toBeVisible();
-    await expect(page.getByText('Publicar ECOE')).toHaveCount(0);
+    await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
+    await page.getByTestId('ecoe-publicar').click();
+    await expect(page.getByTestId('ecoe-borrador')).toBeVisible();
+    await expect(page.getByTestId('ecoe-publicar')).toHaveCount(0);
     await expect.poll(() => api.estadoEcoe(n)).toBe('PUBLISHED');
 
-    await page.getByText('Poner en borrador').click();
-    await expect(page.getByText('Publicar ECOE')).toBeVisible();
+    await page.getByTestId('ecoe-borrador').click();
+    await expect(page.getByTestId('ecoe-publicar')).toBeVisible();
     await expect.poll(() => api.estadoEcoe(n)).toBe('DRAFT');
   });
 });

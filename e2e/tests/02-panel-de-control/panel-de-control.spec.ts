@@ -68,8 +68,7 @@ test.describe('panel de control · usuarios', () => {
     const email = `${nombre('panel').toLowerCase()}@openecoe.test`;
     api.limpiarUsuario(email);
     await page.goto('/control-panel/users');
-    // SELECTORES-PENDIENTES: el «+» del encabezado de la tabla no tiene nombre accesible.
-    await page.locator('th button').first().click();
+    await page.getByTestId('tabla-anadir').click();
     const d = page.getByRole('dialog');
     await d.getByRole('textbox', { name: 'Correo electrónico' }).fill(email);
     await d.getByRole('textbox', { name: 'Contraseña', exact: true }).fill(CLAVE);
@@ -77,7 +76,7 @@ test.describe('panel de control · usuarios', () => {
     await d.getByRole('textbox', { name: 'Nombre' }).fill('Pruebas');
     await d.getByRole('textbox', { name: 'Apellidos' }).fill('Automáticas');
     await d.locator('nz-select').click();
-    // SELECTORES-PENDIENTES: las opciones de nz-select no tienen rol «option».
+    // SELECTORES-PENDIENTES: las opciones de nz-select no tienen rol «option» ni `data-testid`.
     await page.locator('.ant-select-dropdown').getByText('evaluator', { exact: true }).click();
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
@@ -95,7 +94,7 @@ test.describe('panel de control · usuarios', () => {
     const u = await api.crearUsuario(email, CLAVE, undefined, ['evaluator']);
     await page.goto('/control-panel/users');
     const fila = page.getByRole('row').filter({ hasText: email });
-    await fila.locator('.anticon-edit').click();
+    await fila.getByTestId('fila-editar').click();
     const d = page.getByRole('dialog');
     await expect(d.getByText('Editar usuario')).toBeVisible();
     await d.locator('nz-select').click();
@@ -126,7 +125,7 @@ test.describe('panel de control · usuarios', () => {
     );
     await page.goto('/control-panel/users');
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByRole('dialog').locator('input[type=file]').setInputFiles(fichero);
+    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
 
     await expect(page.getByRole('row').filter({ hasText: emails[0] })).toContainText('evaluator');
     await expect(page.getByRole('row').filter({ hasText: emails[1] })).toContainText('administrator');
@@ -140,8 +139,7 @@ test.describe('panel de control · usuarios', () => {
     await page.goto('/control-panel/users');
     const fila = page.getByRole('row').filter({ hasText: email });
     await fila.getByRole('checkbox').check();
-    // SELECTORES-PENDIENTES: el botón rojo de borrar del encabezado solo tiene icono.
-    await page.locator('th button.ant-btn-danger').click();
+    await page.getByTestId('usuarios-borrar-seleccion').click();
     await expect(page.getByText('Por favor confirme que desea eliminar a los usuarios seleccionados')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).click();
 
@@ -169,9 +167,9 @@ test.describe('panel de control · organizaciones', () => {
     const org = await api.crearOrganizacion(nombre('panel'));
     await page.goto('/control-panel/organizations');
     const fila = page.getByRole('row').filter({ hasText: org.name });
-    // SELECTORES-PENDIENTES: icono de papelera sin nombre y popconfirm sin rol de diálogo.
-    await fila.locator('a:has(.anticon-delete)').click();
-    await page.locator('.ant-popover').getByRole('button', { name: 'Aceptar' }).click();
+    await fila.getByTestId('fila-borrar').click();
+    // El popconfirm es un overlay sin `data-testid`: se usa rol y texto.
+    await page.getByRole('button', { name: 'Aceptar' }).click();
     // El modal exige escribir el nombre de la organización; hasta entonces no se puede eliminar.
     const modal = page.getByRole('dialog');
     await expect(modal).toContainText('escriba el nombre de la organización');
@@ -194,12 +192,11 @@ test.describe('panel de control · organizaciones', () => {
     await expect(tarjetaEcoe(page, propia.name)).toBeVisible();
     await expect(tarjetaEcoe(page, ajena.name)).toHaveCount(0);
 
-    // SELECTORES-PENDIENTES: el selector de organización es un <a> con el nombre dentro de app-change-organization.
-    await page.locator('app-change-organization a').click();
+    await page.getByTestId('cambiar-organizacion').click();
     await page.locator('.ant-dropdown').getByText(org.name, { exact: true }).click();
 
     await expect(tarjetaEcoe(page, ajena.name)).toBeVisible();
     await expect(tarjetaEcoe(page, propia.name)).toHaveCount(0);
-    await expect(page.locator('app-change-organization a')).toContainText(org.name);
+    await expect(page.getByTestId('cambiar-organizacion')).toContainText(org.name);
   });
 });
