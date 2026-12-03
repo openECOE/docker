@@ -1,0 +1,16 @@
+{
+  "name": "openecoe-e2e",
+  "private": true,
+  "description": "Pruebas de pantalla de openECOE (Playwright Test)",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:todo": "playwright test",
+    "e2e:humo": "playwright test --project=humo",
+    "informe": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "dotenv": "16.4.7"
+  }
+}
