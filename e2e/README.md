@@ -32,6 +32,22 @@ cp .env.example .env     # y rellenar los valores
 | `version-y-cache` | `tests/16-version-y-cache/` | Hecha |
 | resto (02, 04–15, 99) | — | Pendientes: dejados comentados en `playwright.config.ts` |
 
+## Entorno desechable (base de datos nueva por ejecución)
+
+Como la API no permite borrar ECOE (solo archivarlas), conviene probar contra una base nueva.
+`docker-compose.yml` (proyecto `openecoe-e2e`) levanta MySQL 8.4, Redis (valkey) y la one-for-all
+`openecoe/one-for-all:${E2E_IMAGEN:-uat}` en `https://localhost:${E2E_PUERTO:-8445}`, sin tocar
+otros contenedores ni puertos. Los secretos se generan al azar en `.env.entorno` (ignorado por git).
+
+```
+npm run entorno:arrancar   # genera .env.entorno si no existe, levanta y espera a /backend/status/
+npm run entorno:parar      # baja y borra los volúmenes (down -v)
+npm run e2e:limpio         # arranca, ejecuta toda la batería y para, aunque falle
+```
+
+Para lanzar secciones sueltas contra ese entorno: `set -a; . ./.env.entorno; set +a` y
+`E2E_BASE_URL=https://localhost:8445 npm run e2e -- --project=areas`.
+
 ## Órdenes
 
 ```
