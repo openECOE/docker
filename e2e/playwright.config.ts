@@ -56,7 +56,7 @@ export default defineConfig({
     // Guarda la sesión del administrador; de él dependen las secciones que la necesitan.
     { name: 'setup', testDir: './tests/setup', testMatch: /.*\.setup\.ts/ },
 
-    // --- Fase 1, ronda 1 ---
+    // --- Fase 1 ---
     { name: 'humo', testDir: './tests/00-humo', dependencies: ['setup'], use: conSesion },
     // La autenticación prueba el formulario de login: NO usa la sesión guardada.
     { name: 'autenticacion', testDir: './tests/01-autenticacion' },
@@ -64,10 +64,10 @@ export default defineConfig({
     { name: 'version-y-cache', testDir: './tests/16-version-y-cache', dependencies: ['setup'], use: conSesion },
 
     // --- Pendientes (spec f17-pruebas-pantalla), por orden de la tabla ---
-    // { name: 'panel-de-control', testDir: './tests/02-panel-de-control', dependencies: ['setup'], use: conSesion },
-    // { name: 'areas', testDir: './tests/04-areas', dependencies: ['setup'], use: conSesion },
-    // { name: 'estaciones', testDir: './tests/05-estaciones', dependencies: ['setup'], use: conSesion },
-    // { name: 'preguntas', testDir: './tests/06-preguntas', dependencies: ['setup'], use: conSesion },
+    { name: 'panel-de-control', testDir: './tests/02-panel-de-control', dependencies: ['setup'], use: conSesion },
+    { name: 'areas', testDir: './tests/04-areas', dependencies: ['setup'], use: conSesion },
+    { name: 'estaciones', testDir: './tests/05-estaciones', dependencies: ['setup'], use: conSesion },
+    { name: 'preguntas', testDir: './tests/06-preguntas', dependencies: ['setup'], use: conSesion },
     // { name: 'cronograma', testDir: './tests/07-cronograma', dependencies: ['setup'], use: conSesion },
     // { name: 'estudiantes', testDir: './tests/08-estudiantes', dependencies: ['setup'], use: conSesion },
     // { name: 'planificador', testDir: './tests/09-planificador', dependencies: ['setup'], use: conSesion },

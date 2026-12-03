@@ -30,7 +30,9 @@ cp .env.example .env     # y rellenar los valores
 | `autenticacion` | `tests/01-autenticacion/` | Hecha. No usa la sesión guardada |
 | `ecoe-ciclo-de-vida` | `tests/03-ecoe-ciclo-de-vida/` | Hecha |
 | `version-y-cache` | `tests/16-version-y-cache/` | Hecha |
-| resto (02, 04–15, 99) | — | Pendientes: dejados comentados en `playwright.config.ts` |
+| `panel-de-control` | `tests/02-panel-de-control/` | Hecha (contraseña propia con usuario propio, usuarios, organizaciones, cambio de organización) |
+| `areas`, `estaciones`, `preguntas` | `tests/04-areas/`, `05-estaciones/`, `06-preguntas/` | Hechas |
+| resto (07–15, 99) | — | Pendientes: dejados comentados en `playwright.config.ts` |
 
 ## Entorno desechable (base de datos nueva por ejecución)
 
@@ -77,6 +79,10 @@ UAT de forma explícita.
   consola, excepciones de la página o respuestas 5xx. Lista blanca global y documentada
   (`fixtures/index.ts`): solo `NotAllowedError: play() failed` (sonido sin interacción). Un caso
   puntual se tolera con `permitirConsola(/patrón/)` dentro del test, con su motivo.
+- **Restos que la API no deja limpiar:** las ECOE se archivan (no se borran) y la organización auxiliar
+  `E2E-Org-auxiliar` del cambio de organización se reutiliza entre ejecuciones (no se puede borrar una
+  organización que ha tenido ECOE). Cambiar de organización se guarda en el servidor: el test devuelve al
+  administrador a la suya al terminar. Por eso conviene el entorno desechable (`npm run e2e:limpio`).
 - **Fallos reales de la aplicación:** se marcan con `test.fixme` y el motivo; no se ocultan.
 - **Selectores:** `getByRole`, `getByLabel`, `getByPlaceholder` o `getByText` con nombres
   visibles. Nada de `#cdk-overlay-N` ni posiciones. Lo que no se pueda localizar así se anota en

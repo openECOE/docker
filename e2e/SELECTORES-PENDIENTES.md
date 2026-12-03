@@ -24,6 +24,18 @@ añadirá los `data-testid` propuestos en una ronda posterior y los tests pasar�
 | Inicio (archivadas) | «Restaurar ECOE» (no es un botón) | `getByText('Restaurar ECOE')` | `ecoe-restaurar` |
 | Pie | Punto de aviso de caché | `.version-warning-dot` | `version-aviso-cache` |
 
+| Panel de control | «+» de la cabecera de las tablas (usuarios, áreas, estaciones…) | `th button` (el primero) | `tabla-anadir` |
+| Panel de control | Botón rojo de borrar usuarios seleccionados | `th button.ant-btn-danger` | `usuarios-borrar-seleccion` |
+| Panel de control | Selector de organización de la cabecera | `app-change-organization a` | `cambiar-organizacion` |
+| Panel de control | Opciones de roles (`nz-select`) | `.ant-select-dropdown` + texto | `rol-opcion-<nombre>` |
+| Tablas de configuración (áreas, estaciones, bloques, organizaciones, usuarios) | Lápiz, disquete (guardar) y papelera de cada fila (`<i>` y `<a>` sin nombre) | `.anticon-edit`, `.anticon-save`, `a:has(.anticon-delete)` | `fila-editar`, `fila-guardar`, `fila-borrar` |
+| Tablas de configuración | Confirmación de borrado (popconfirm, sin rol de diálogo) | `.ant-popover` | `confirmar-borrado` |
+| Áreas / estaciones / usuarios | Importar: input de fichero oculto del diálogo | `getByRole('dialog').locator('input[type=file]')` | `importar-fichero` |
+| Detalle de estación | Asa de arrastre de la pregunta (icono `swap`) | `.anticon-swap` | `pregunta-asa-orden` |
+| Detalle de estación | Interruptor de vista previa de una opción (`nz-switch`) | `button.ant-switch` | `opcion-vista-previa` |
+| Formulario de pregunta | Selectores de área y de tipo (`nz-select`, sin etiqueta) y opciones (`nz-option-item`) | `nz-select` por posición + `.ant-select-dropdown` | `pregunta-area`, `pregunta-tipo` |
+| Formulario de pregunta | Total de puntos («N Puntos») | `getByRole('heading', { name: /Puntos$/ })` | `pregunta-total-puntos` |
+
 Otros hallazgos de accesibilidad: los dos cajones (crear y editar) exponen controles con el
 mismo nombre accesible («Nombre de la ECOE», «Crear/Aceptar») aunque solo uno esté abierto, y
 los cuadros de confirmación no tienen `role="dialog"` en el «popconfirm» de archivar.

@@ -40,3 +40,27 @@ export async function leerPie(page: Page): Promise<VersionPie> {
   if (!m) throw new Error(`El pie no tiene el formato «WebUI … · API …»: «${texto}»`);
   return { webui: { version: m[1], commit: m[2] }, api: { version: m[3], commit: m[4] } };
 }
+
+/** Fila de una tabla de configuración (áreas, estaciones…) por su texto. */
+export const fila = (page: Page, texto: string | RegExp): Locator =>
+  page.getByRole('row').filter({ hasText: texto });
+
+/** Cajón (drawer) abierto, para las pantallas de configuración. */
+export { cajonAbierto as cajon };
+
+/** Botón «+» del encabezado de las tablas de configuración (sin nombre accesible). */
+export const botonAnadir = (page: Page): Locator => page.locator('th button').first();
+
+/**
+ * Confirma el «popconfirm» de borrado de una fila.
+ * SELECTORES-PENDIENTES: el icono de papelera es un <a> sin nombre y el popconfirm no tiene rol de diálogo.
+ */
+export async function borrarFila(page: Page, f: Locator): Promise<void> {
+  await f.locator('a:has(.anticon-delete)').click();
+  await page.locator('.ant-popover').getByRole('button', { name: 'Aceptar' }).click();
+}
+
+/** Escribe un CSV en el formato de las plantillas de openECOE (`;` y comillas). */
+export function csv(filas: string[][]): string {
+  return '﻿' + filas.map((f) => f.map((c) => `"${c}"`).join(';')).join('\n') + '\n';
+}

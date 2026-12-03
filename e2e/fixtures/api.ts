@@ -77,10 +77,25 @@ export class ClienteApi {
 
   // ---------------------------------------------------------------- ECOE
 
+  /** Usuario de la sesión (`users/me`). */
+  async usuarioActual(): Promise<any> {
+    return (await this.ok(await this.ctx.get(`${RAIZ}/users/me`), 'Leer el usuario actual')).json();
+  }
+
+  /** Organización activa del usuario de la sesión (cambiarla desde la pantalla la modifica en el servidor). */
   async organizacionActual(): Promise<string> {
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/organizations`), 'Listar organizaciones');
-    const orgs = await r.json();
-    return orgs[0].$uri;
+    return (await this.usuarioActual()).organization.$ref;
+  }
+
+  /** Devuelve al usuario de la sesión a la organización indicada al terminar el test. */
+  restaurarOrganizacionAlTerminar(org: string): void {
+    this.registrar(`restaurar organización activa ${org}`, async () => {
+      const yo = await this.usuarioActual();
+      await this.ok(
+        await this.ctx.patch(yo.$uri, { data: { organization: { $ref: org } } }),
+        'Restaurar la organización activa',
+      );
+    });
   }
 
   async listarEcoes(): Promise<Ecoe[]> {
@@ -149,5 +164,148 @@ export class ClienteApi {
     return restos.length;
   }
 
-  // Fase 2: crear/borrar áreas, estaciones, etc. con `registrar` para su limpieza.
+  // ------------------------------------------- recursos genéricos
+
+  /** Crea un recurso (POST) y devuelve su cuerpo; no registra limpieza. */
+  async crearRecurso(recurso: string, data: object): Promise<any> {
+    const r = await this.ok(await this.ctx.post(`${RAIZ}/${recurso}`, { data }), `Crear ${recurso}`);
+    return r.json();
+  }
+
+  async listarRecurso(recurso: string, donde: object = {}): Promise<any[]> {
+    const q = Object.keys(donde).length ? `&where=${encodeURIComponent(JSON.stringify(donde))}` : '';
+    const r = await this.ok(await this.ctx.get(`${RAIZ}/${recurso}?per_page=200${q}`), `Listar ${recurso}`);
+    return r.json();
+  }
+
+  async leerRecurso(uri: string): Promise<any> {
+    return (await this.ok(await this.ctx.get(uri), `Leer ${uri}`)).json();
+  }
+
+  /** Borra por URI; no falla si ya no existe. */
+  async borrarRecurso(uri: string): Promise<void> {
+    const r = await this.ctx.delete(uri);
+    if (!r.ok() && r.status() !== 404) throw new Error(`Borrar ${uri} falló: ${r.status()}`);
+  }
+
+  // Los hijos de una ECOE (áreas, estaciones, bloques, preguntas) quedan con ella al archivarla:
+  // no necesitan limpieza propia. Solo usuarios y organizaciones, que son externos a la ECOE, se borran.
+
+  async crearArea(ecoe: Ecoe, name: string, code: string): Promise<any> {
+    return this.crearRecurso('areas', { ecoe: { $ref: ecoe.uri }, name, code });
+  }
+
+  async crearEstacion(ecoe: Ecoe, name: string, order: number, padre?: { $uri: string }): Promise<any> {
+    return this.crearRecurso('stations', {
+      ecoe: { $ref: ecoe.uri },
+      name,
+      order,
+      ...(padre ? { parent_station: { $ref: padre.$uri } } : {}),
+    });
+  }
+
+  async crearBloque(estacion: { $uri: string }, name: string, order: number): Promise<any> {
+    return this.crearRecurso('blocks', { station: { $ref: estacion.$uri }, name, order });
+  }
+
+  /** `schema` es el objeto de `question_schema` (se serializa aquí). */
+  async crearPregunta(
+    estacion: { $uri: string },
+    bloque: { $uri: string },
+    area: { $uri: string },
+    order: number,
+    schema: object,
+    maxPoints: number,
+  ): Promise<any> {
+    return this.crearRecurso('questions', {
+      station: { $ref: estacion.$uri },
+      block: { $ref: bloque.$uri },
+      area: { $ref: area.$uri },
+      order,
+      question_schema: JSON.stringify(schema),
+      max_points: maxPoints,
+    });
+  }
+
+  /** Crea un usuario (con roles opcionales) en la organización indicada y lo borra al terminar. */
+  async crearUsuario(email: string, password: string, org?: string, roles: string[] = []): Promise<any> {
+    const u = await this.crearRecurso('users', {
+      email,
+      password,
+      name: 'E2E',
+      surname: 'Prueba',
+      organization: { $ref: org ?? (await this.organizacionActual()) },
+    });
+    this.registrar(`borrar usuario ${email}`, () => this.borrarRecurso(u.$uri));
+    for (const name of roles) {
+      await this.crearRecurso('roles', { name, user: Number(String(u.$uri).split('/').pop()) });
+    }
+    return u;
+  }
+
+  /** Registra el borrado del usuario con ese correo (creado desde la pantalla). */
+  limpiarUsuario(email: string): void {
+    this.registrar(`borrar usuario ${email}`, async () => {
+      for (const u of await this.listarRecurso('users')) {
+        if (u.email === email) await this.borrarRecurso(u.$uri);
+      }
+    });
+  }
+
+  /** Nombres de los roles de un usuario (ordenados). */
+  async rolesDe(usuarioUri: string): Promise<string[]> {
+    const id = Number(usuarioUri.split('/').pop());
+    return (await this.listarRecurso('roles', { user: id })).map((r) => r.name).sort();
+  }
+
+  /** Cambia la contraseña de un usuario (restaurarla tras un test que la cambia). */
+  async cambiarPassword(uri: string, password: string): Promise<void> {
+    await this.ok(await this.ctx.patch(uri, { data: { password } }), `Cambiar contraseña de ${uri}`);
+  }
+
+  /** Comprueba si el correo y la contraseña dan un token válido (true) o 401 (false). */
+  async credencialesValidas(email: string, password: string): Promise<boolean> {
+    const r = await this.ctx.post('/backend/auth/tokens', {
+      headers: { Authorization: 'Basic ' + Buffer.from(`${email}:${password}`).toString('base64') },
+    });
+    return r.ok();
+  }
+
+  /** Crea una organización y la borra al terminar (junto con lo que cuelgue de ella). */
+  async crearOrganizacion(name: string): Promise<any> {
+    const o = await this.crearRecurso('organizations', { name });
+    this.limpiarOrganizacion(o.$uri);
+    return o;
+  }
+
+  /**
+   * Organización fija `E2E-Org-auxiliar` (la crea si no existe). La API no deja borrar organizaciones con ECOE
+   * (ni archivadas), así que se reutiliza en vez de crear una nueva por ejecución.
+   */
+  async organizacionAuxiliar(): Promise<any> {
+    const existente = (await this.listarRecurso('organizations')).find((o) => o.name === 'E2E-Org-auxiliar');
+    return existente ?? this.crearRecurso('organizations', { name: 'E2E-Org-auxiliar' });
+  }
+
+  /** Registra el borrado de una organización (creada desde la pantalla). */
+  limpiarOrganizacion(uri: string): void {
+    this.registrar(`borrar organización ${uri}`, async () => {
+      const r = await this.ctx.delete(uri);
+      // La API no deja borrar una organización que tenga ECOE (ni archivadas) y no se puede archivar:
+      // queda como resto (solo con `Conflict`), por lo que no se da por fallo del test.
+      if (r.status() === 409) console.warn(`Aviso: la organización ${uri} no se puede borrar (tiene ECOE); queda como resto.`);
+      else if (!r.ok() && r.status() !== 404) throw new Error(`Borrar ${uri} falló: ${r.status()}`);
+    });
+  }
+
+  /** Crea una ECOE en otra organización (solo superadministrador). */
+  async crearEcoeEn(org: string, nombre: string): Promise<Ecoe> {
+    const r = await this.ok(
+      await this.ctx.post(`${RAIZ}/ecoes`, { data: { name: nombre, organization: { $ref: org } } }),
+      `Crear ECOE ${nombre}`,
+    );
+    const ecoe = aEcoe(await r.json());
+    this.registrar(`archivar ECOE ${nombre}`, () => this.archivarEcoe(ecoe.id));
+    return ecoe;
+  }
 }
