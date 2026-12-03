@@ -98,16 +98,23 @@ export class ClienteApi {
     });
   }
 
-  /** Recorre todas las páginas de un listado (la API admite como máximo 200 por página). */
+  /**
+   * Recorre todas las páginas de un listado (la API admite como máximo 200 por página).
+   * Termina con una página incompleta, al leer `X-Total-Count` elementos o con un 404 en una página > 1
+   * (Flask-Potion responde 404, no una lista vacía, al pedir una página que no existe). Un 404 en la página 1 es un error.
+   */
   private async todasLasPaginas(ruta: string, accion: string): Promise<any[]> {
     const POR_PAGINA = 200;
     const todos: any[] = [];
     for (let pagina = 1; ; pagina++) {
       const sep = ruta.includes('?') ? '&' : '?';
-      const r = await this.ok(await this.ctx.get(`${ruta}${sep}page=${pagina}&per_page=${POR_PAGINA}`), accion);
+      const r = await this.ctx.get(`${ruta}${sep}page=${pagina}&per_page=${POR_PAGINA}`);
+      if (r.status() === 404 && pagina > 1) return todos;
+      await this.ok(r, accion);
       const datos: any[] = await r.json();
       todos.push(...datos);
-      if (datos.length < POR_PAGINA) return todos;
+      const total = Number(r.headers()['x-total-count']);
+      if (datos.length < POR_PAGINA || (Number.isFinite(total) && todos.length >= total)) return todos;
     }
   }
 
