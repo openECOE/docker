@@ -43,7 +43,7 @@ test.describe('áreas', () => {
 
     await expect(fila(page, 'Editada')).toContainText('8');
     await expect(fila(page, 'Original')).toHaveCount(0);
-    expect(await api.leerRecurso(area.$uri)).toMatchObject({ name: 'Editada', code: '8' });
+    await expect.poll(() => api.leerRecurso(area.$uri)).toMatchObject({ name: 'Editada', code: '8' });
   });
 
   test('borrar un área', async ({ page, api, nombre }) => {

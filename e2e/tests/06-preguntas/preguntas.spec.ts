@@ -107,8 +107,11 @@ test.describe('preguntas · bloques', () => {
     await c.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByText('Bloque asistente', { exact: true })).toBeVisible();
-    const bloques = await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) });
-    expect(bloques.map((b) => b.name)).toEqual(['Bloque asistente']);
+    await expect
+      .poll(async () =>
+        (await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) })).map((b) => b.name),
+      )
+      .toEqual(['Bloque asistente']);
     await expect.poll(async () => (await preguntasDe(api, e)).length).toBe(1);
     const [q] = await preguntasDe(api, e);
     expect(q.schema.options.map((o: any) => o.points)).toEqual([0, 2]);
@@ -138,7 +141,7 @@ test.describe('preguntas · bloques', () => {
     await page.locator('tbody').getByRole('textbox').nth(1).fill('Bloque nuevo');
     await page.locator('tbody .anticon-save').click();
     await expect(page.getByRole('cell', { name: 'Bloque nuevo', exact: true })).toBeVisible();
-    expect((await api.leerRecurso(b.$uri)).name).toBe('Bloque nuevo');
+    await expect.poll(async () => (await api.leerRecurso(b.$uri)).name).toBe('Bloque nuevo');
   });
 
   // FIXME(app): en la lista de bloques, confirmar el borrado («Aceptar» del popconfirm) cierra el cuadro pero no

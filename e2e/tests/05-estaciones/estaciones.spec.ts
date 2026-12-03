@@ -39,7 +39,7 @@ test.describe('estaciones', () => {
 
     await expect(fila(page, 'Nueva')).toBeVisible();
     await expect(fila(page, 'Antigua')).toHaveCount(0);
-    expect(await api.leerRecurso(est.$uri)).toMatchObject({ name: 'Nueva', order: 1 });
+    await expect.poll(() => api.leerRecurso(est.$uri)).toMatchObject({ name: 'Nueva', order: 1 });
   });
 
   test('ordenar: cambiar el orden de una estación recoloca la lista', async ({ page, api, nombre }) => {
@@ -55,7 +55,7 @@ test.describe('estaciones', () => {
     // «Primera» pasa a ser la última.
     await expect(page.locator('tbody tr.ant-table-row').last()).toContainText('Primera');
     await expect(page.locator('tbody tr.ant-table-row').first()).toContainText('Segunda');
-    expect((await api.leerRecurso(a.$uri)).order).toBe(3);
+    await expect.poll(async () => (await api.leerRecurso(a.$uri)).order).toBe(3);
   });
 
   // FIXME(app): en la lista de estaciones, confirmar el borrado («Aceptar» del popconfirm) cierra el cuadro
