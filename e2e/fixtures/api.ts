@@ -98,14 +98,25 @@ export class ClienteApi {
     });
   }
 
+  /** Recorre todas las páginas de un listado (la API admite como máximo 200 por página). */
+  private async todasLasPaginas(ruta: string, accion: string): Promise<any[]> {
+    const POR_PAGINA = 200;
+    const todos: any[] = [];
+    for (let pagina = 1; ; pagina++) {
+      const sep = ruta.includes('?') ? '&' : '?';
+      const r = await this.ok(await this.ctx.get(`${ruta}${sep}page=${pagina}&per_page=${POR_PAGINA}`), accion);
+      const datos: any[] = await r.json();
+      todos.push(...datos);
+      if (datos.length < POR_PAGINA) return todos;
+    }
+  }
+
   async listarEcoes(): Promise<Ecoe[]> {
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/ecoes?per_page=200`), 'Listar ECOE');
-    return (await r.json()).map(aEcoe);
+    return (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).map(aEcoe);
   }
 
   async listarArchivadas(): Promise<Ecoe[]> {
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/ecoes/archive?per_page=200`), 'Listar ECOE archivadas');
-    return (await r.json()).map(aEcoe);
+    return (await this.todasLasPaginas(`${RAIZ}/ecoes/archive`, 'Listar ECOE archivadas')).map(aEcoe);
   }
 
   /** Busca una ECOE por nombre exacto, entre las activas y las archivadas. */
@@ -203,9 +214,8 @@ export class ClienteApi {
   }
 
   async listarRecurso(recurso: string, donde: object = {}): Promise<any[]> {
-    const q = Object.keys(donde).length ? `&where=${encodeURIComponent(JSON.stringify(donde))}` : '';
-    const r = await this.ok(await this.ctx.get(`${RAIZ}/${recurso}?per_page=200${q}`), `Listar ${recurso}`);
-    return r.json();
+    const q = Object.keys(donde).length ? `?where=${encodeURIComponent(JSON.stringify(donde))}` : '';
+    return this.todasLasPaginas(`${RAIZ}/${recurso}${q}`, `Listar ${recurso}`);
   }
 
   async leerRecurso(uri: string): Promise<any> {
