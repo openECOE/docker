@@ -148,13 +148,12 @@ test.describe('evaluadores', () => {
     expect((await api.listarRecurso('users')).some((u) => u.email === 'no-existe@e2e.test')).toBe(false);
   });
 
-  // Fallo de la aplicación: al importar dos filas válidas del mismo evaluador y una fila con un correo inexistente,
-  // la WebUI deshace lo importado con DELETE /permissions/<id> y repite el DELETE de uno (204 y luego 404).
-  // Consola: «Error no controlado: Error: Uncaught (in promise): … "status":404 … /backend/api/v1/permissions/<id>».
-  test.fixme('importar con filas válidas y una errónea no deja errores de consola', async ({ page, api, nombre }, testInfo) => {
+  // Importación todo o nada: con una fila errónea no se crea ningún permiso, se muestra el error de la fila y la
+  // consola queda limpia (la vigilancia automática de la página falla el test si hubiera errores).
+  test('importar con filas válidas y una errónea no crea ningún permiso y muestra el error', async ({ page, api, nombre }, testInfo) => {
     const { ecoe } = await ecoeConEstaciones(api, nombre, 2);
     const email = correo(nombre, 'f');
-    await api.crearUsuario(email, PASSWORD);
+    const usuario = await api.crearUsuario(email, PASSWORD);
     await page.goto(`/ecoe/${ecoe.id}/admin/evaluators`);
     const fichero = testInfo.outputPath('evaluadores.csv');
     fs.writeFileSync(
@@ -162,6 +161,13 @@ test.describe('evaluadores', () => {
       csv([['email', 'station'], [email, 'Estación 1'], [email, 'Estación 2'], ['no-existe@e2e.test', 'Estación 1']]),
     );
     await importar(page, fichero);
-    await expect(page.locator('.ant-drawer-open').filter({ hasText: 'Errores' })).toContainText('no-existe@e2e.test');
+
+    const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores' });
+    await expect(errores).toContainText('no-existe@e2e.test');
+    await expect(errores).toContainText('no encontrado');
+    await expect(fila(page, email)).toHaveCount(0);
+    await expect(fila(page, 'no-existe@e2e.test')).toHaveCount(0);
+    expect(await api.estacionesEvaluables(usuario.$uri)).toEqual([]);
+    expect((await api.listarRecurso('permissions', { user: Number(String(usuario.$uri).split('/').pop()) })).length).toBe(0);
   });
 });

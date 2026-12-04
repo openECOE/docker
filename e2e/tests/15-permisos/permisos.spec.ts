@@ -143,7 +143,7 @@ for (const quien of QUIENES) {
       });
     }
 
-    test('las rutas de administración redirigen o no enseñan datos de la ECOE', async ({ page, api, nombre, permitirConsola }) => {
+    test('las rutas de administración redirigen al evaluador a la lista de ECOE sin enseñar sus datos', async ({ page, api, nombre, permitirConsola }) => {
       permitirConsola(CARGA_DENEGADA);
       // Sin permiso sobre la ECOE: ni siquiera la ve.
       const c = await ecoeConPermiso(api, nombre);
@@ -152,23 +152,14 @@ for (const quien of QUIENES) {
         await page.goto(`/control-panel/${ruta}`);
         await expect(page).toHaveURL(/\/ecoe$/);
       }
-      // Pantallas de la ECOE: la API responde 404 y la pantalla no muestra ningún dato de la ECOE.
-      for (const ruta of ['admin/stations', 'admin/students', 'results/grades']) {
-        const respuesta = page.waitForResponse((r) => r.url().endsWith(`${RAIZ}/ecoes/${c.ecoe.id}`));
+      // Pantallas de administración de la ECOE: la guarda devuelve al evaluador a /ecoe antes de pedir la ECOE y no se
+      // ve ningún dato suyo.
+      for (const ruta of ['admin', 'admin/stations', 'admin/students', 'results', 'results/grades']) {
         await page.goto(`/ecoe/${c.ecoe.id}/${ruta}`);
-        expect((await respuesta).status()).toBe(404);
+        await expect(page).toHaveURL(/\/ecoe$/);
         await expect(page.getByText(c.ecoe.name)).toHaveCount(0);
         await expect(page.getByText('Alonso')).toHaveCount(0);
       }
-    });
-
-    test.fixme('las rutas de administración de una ECOE redirigen al evaluador a la lista de ECOE', async ({ page, api, nombre, permitirConsola }) => {
-      // Evidencia (entorno f18): /ecoe/<id>/admin y /ecoe/<id>/results se quedan en esa URL y pintan la pantalla de
-      // administración (botones «Archivar ECOE», «Configurar», «Generar informes») aunque la API devuelva 404.
-      permitirConsola(CARGA_DENEGADA);
-      const c = await ecoeConPermiso(api, nombre);
-      await page.goto(`/ecoe/${c.ecoe.id}/admin`);
-      await expect(page).not.toHaveURL(/\/admin$/);
     });
   });
 }

@@ -67,7 +67,7 @@ async function trabajosDeInformes(api: ClienteApi, c: EcoeCompleta): Promise<any
 
 /**
  * Lanza «Generar» y espera (por condición, hasta 120 s) a que el trabajo termine en la API. La pantalla de resultados
- * no habilita «Descargar» sola al terminar el trabajo (ver el `fixme`): se recarga hasta que lo habilita.
+ * habilita «Descargar» sola al terminar el trabajo, sin recargar.
  */
 async function generarInformes(page: Page, api: ClienteApi, c: EcoeCompleta): Promise<void> {
   await generar(page).click();
@@ -75,7 +75,6 @@ async function generarInformes(page: Page, api: ClienteApi, c: EcoeCompleta): Pr
   await expect
     .poll(async () => (await trabajosDeInformes(api, c)).map((j) => [j.complete, j.progress]), { timeout: 120_000 })
     .toEqual([[true, 100]]);
-  await page.reload();
   await expect(descargarInformes(page)).toBeEnabled({ timeout: 30_000 });
 }
 
@@ -118,13 +117,14 @@ test.describe('informes · plantilla', () => {
     expect(await plantillas(api, c)).toHaveLength(0);
   });
 
-  test.fixme('sin plantilla: «Generar» avisa de que no hay plantilla en vez de generar informes en blanco', async ({ page, api, nombre }) => {
-    // Evidencia (entorno f18): con el editor vacío «Generar» hace POST /templates (200, plantilla sin contenido) y
-    // POST /ecoes/<id>/results/report (200) sin ningún aviso; el trabajo termina y el ZIP trae PDF en blanco (736 bytes).
+  test('plantilla vacía: «Generar» avisa y no guarda plantilla ni crea ningún trabajo', async ({ page, api, nombre }) => {
     const c = await ecoeConRespuestas(api, nombre);
     await page.goto(urlInformes(c));
     await generar(page).click();
-    await expect(page.locator('.ant-message, .ant-notification')).toContainText(/no tiene plantilla|plantilla vac[ií]a|sin plantilla/i);
+    await expect(page.locator('.ant-message, .ant-notification')).toContainText(/plantilla est[aá] vac[ií]a/i);
+    await expect(page).toHaveURL(/\/results\/generate-reports$/);
+    expect(await trabajosDeInformes(api, c)).toHaveLength(0);
+    expect(await plantillas(api, c)).toHaveLength(0);
   });
 
   test('escribir una plantilla con variables, insertar una etiqueta, guardarla y recuperarla', async ({ page, api, nombre }) => {
@@ -178,15 +178,13 @@ test.describe('informes · plantilla', () => {
 });
 
 test.describe('informes · generar', () => {
-  test.fixme('al terminar el trabajo, la pantalla de resultados habilita «Descargar» sin recargar', async ({ page, api, nombre }) => {
-    // Evidencia (entorno f18): tras «Generar» la app lleva a /results; el trabajo termina en la API en ~1 s
-    // (`complete: true`, `progress: 100`) pero «Descargar» sigue deshabilitado (243 reintentos en 120 s) y el
-    // porcentaje en 0 %. Solo recargando la pantalla se habilita.
+  test('al terminar el trabajo, la pantalla de resultados habilita «Descargar» sin recargar y la barra llega al 100 %', async ({ page, api, nombre }) => {
     const c = await ecoeConRespuestas(api, nombre);
     await api.crearRecurso('templates', { ecoe: c.ecoe.id, html: '<html><body><p>{{ name }}</p></body></html>' });
     await page.goto(urlInformes(c));
     await generar(page).click();
     await expect(descargarInformes(page)).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('.ant-progress-status-success').first()).toBeVisible();
   });
 
   test('generar los informes: trabajo, ZIP con un PDF por ronda y el nombre de cada estudiante', async ({ page, api, nombre }) => {

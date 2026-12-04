@@ -72,14 +72,15 @@ test.describe('cronograma', () => {
     await expect.poll(async () => (await fasesApi(api, ecoe.id)).map((f: any) => f.name)).toEqual(['Segunda', 'Primera']);
   });
 
-  // Fallo de la aplicación: las flechas guardan el nuevo `order` (PATCH 200 a las dos fases), pero las pestañas
-  // siguen en el orden anterior, también tras recargar: la pantalla no ordena por `order`.
-  test.fixme('reordenar fases: las pestañas muestran el nuevo orden', async ({ page, api, nombre }) => {
+  test('reordenar fases: las pestañas muestran el nuevo orden', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('cronograma'));
     await api.crearFase(ecoe, 'Primera', 0, 60);
     await api.crearFase(ecoe, 'Segunda', 1, 60);
     await page.goto(`/ecoe/${ecoe.id}/admin/schedule`);
+    const guardados = Promise.all([1, 2].map(() => page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())));
     await page.locator('button:has(.anticon-caret-down)').first().click();
+    await guardados;
+    await expect(page.getByRole('tab').first()).toHaveText('Segunda');
     await page.reload();
     await expect(page.getByRole('tab').first()).toHaveText('Segunda');
     await expect(page.getByRole('tab').last()).toHaveText('Primera');

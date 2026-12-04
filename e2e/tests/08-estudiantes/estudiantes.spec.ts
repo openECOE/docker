@@ -159,8 +159,6 @@ test.describe('estudiantes', () => {
     await expect(errores).toContainText('81000002B');
     await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
     await errores.locator('.ant-drawer-close').click();
-    // La tabla no se refresca sola con una importación con errores (ver el `fixme` de abajo): se recarga.
-    await page.reload();
     await expect(fila(page, '81000001A')).toContainText('Dani');
     await expect(fila(page, '81000003C')).toContainText('Eva');
     await expect(fila(page, '81000002B')).toHaveCount(0);
@@ -170,17 +168,11 @@ test.describe('estudiantes', () => {
     ]);
   });
 
-  // Fallo de la aplicación: tras una importación CSV con alguna fila errónea (INVALID_ITEM), la tabla no se
-  // refresca: sigue en «No hay datos» aunque las filas válidas ya están en la API (POST /students 200 ×2),
-  // incluso tras cerrar el panel de errores. Solo aparecen al recargar. Una importación sin errores sí refresca.
-  // Consola: «save ERROR:  [Object]».
-  test.fixme('importar con una fila errónea: la tabla muestra las válidas sin recargar', async ({
+  test('importar con una fila errónea: la tabla muestra las válidas sin recargar', async ({
     page,
     api,
     nombre,
-    permitirConsola,
   }, testInfo) => {
-    permitirConsola(/save ERROR/);
     const ecoe = await api.crearEcoe(nombre('estudiantes'));
     const fichero = testInfo.outputPath('estudiantes.csv');
     fs.writeFileSync(
@@ -189,11 +181,17 @@ test.describe('estudiantes', () => {
         ['dni', 'name', 'surnames'],
         ['82000001A', 'Dani', 'Perez Lopez'],
         ['82000002B', '', 'Sin Nombre'],
+        ['82000003C', 'Eva', 'Rubio Mata'],
       ]),
     );
     await page.goto(`/ecoe/${ecoe.id}/admin/students`);
     await importarCsv(page, fichero);
-    await page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' }).locator('.ant-drawer-close').click();
+    const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
+    await expect(errores).toContainText('82000002B');
+    await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
+    await errores.locator('.ant-drawer-close').click();
     await expect(fila(page, '82000001A')).toContainText('Dani');
+    await expect(fila(page, '82000003C')).toContainText('Eva');
+    await expect(fila(page, '82000002B')).toHaveCount(0);
   });
 });
