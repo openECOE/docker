@@ -98,3 +98,19 @@ UAT de forma explícita.
    pantalla con `api.limpiarEcoe(nombre)`); para otros recursos, `api.registrar(...)`.
 3. Terminar siempre con `expect` del resultado en pantalla y, si aplica, en la API.
 4. Si es una sección nueva, descomentar o añadir su proyecto en `playwright.config.ts`.
+
+## CI
+
+El workflow `.github/workflows/e2e.yml` levanta el entorno desechable (`scripts/entorno.sh arrancar`, que genera contraseñas
+aleatorias: no hace falta ningún secreto), ejecuta la batería con Chromium y lo para siempre (`if: always()`). Hay un reintento por
+test en CI (`retries: process.env.CI ? 1 : 0`). Disparadores:
+
+- **Candidata:** `push` de una etiqueta `vX.Y.Z-rc.N`. Espera (cada 30 s, hasta 40 min) a que la CI de build publique la imagen y prueba `openecoe/one-for-all:X.Y.Z-rc.N` o, si no, la
+  etiqueta tal cual (`vX.Y.Z-rc.N`, que es como la publica `build-one-for-all.yml`). Sin imagen de reserva: si no aparece, el job falla.
+  Adjunta el informe comprimido (`informe-e2e.tar.gz`) a la Release de la etiqueta (`gh release upload --clobber`); si la Release aún
+  no existe no falla: el informe queda en el artefacto y se avisa en el resumen de la ejecución.
+- **Nocturna:** cada noche (02:30 UTC) contra `:develop`.
+- **Manual (`workflow_dispatch`):** entradas `seccion` (`todo`, `humo` o un proyecto) e `imagen` (etiqueta, por defecto `develop`).
+
+El informe HTML y `test-results/` (capturas y trazas) se suben siempre como artefacto. Permisos: `contents: read`; solo el job
+`release` (candidatas) tiene `contents: write`.
