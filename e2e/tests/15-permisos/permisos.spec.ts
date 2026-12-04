@@ -303,6 +303,49 @@ test.describe('permisos · administrador de organización', () => {
       await admin.cliente.cerrar();
     }
   });
+
+  test('no puede modificar ni borrar a un superadministrador de su organización', async ({ api, baseURL }) => {
+    const superadmin = await api.usuarioActual();
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      // Misma organización que el superadministrador de la batería.
+      expect((await (await admin.cliente.peticiones.get(`${RAIZ}/users/me`)).json()).organization.$ref).toBe(superadmin.organization.$ref);
+      const p = admin.cliente.peticiones;
+      const idSuper = Number(String(superadmin.$uri).split('/').pop());
+      const idAdmin = Number(String(admin.usuario.$uri).split('/').pop());
+      try {
+        expect((await p.patch(superadmin.$uri, { data: { name: 'x' } })).status()).toBe(403);
+        expect((await p.delete(superadmin.$uri)).status()).toBe(403);
+        const permiso = await p.post(`${RAIZ}/permissions`, { data: { name: 'manage', object: 'users', id_object: idSuper, user: idAdmin } });
+        expect(permiso.status()).toBe(403);
+        if (permiso.ok()) await api.borrarRecurso((await permiso.json()).$uri);
+      } finally {
+        // Solo el nombre se toca en el test; se restaura por si la API lo hubiera aplicado.
+        const actual = await (await api.peticiones.get(superadmin.$uri)).json();
+        if (actual.name !== superadmin.name) await api.peticiones.patch(superadmin.$uri, { data: { name: superadmin.name } });
+      }
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('no puede quedarse roles ajenos por la relación de usuario', async ({ api, baseURL }) => {
+    const superadmin = await api.usuarioActual();
+    const roles = await (await api.peticiones.get(`${superadmin.$uri}/roles`)).json();
+    expect(roles.length).toBeGreaterThan(0);
+    const rol = roles[0];
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const p = admin.cliente.peticiones;
+      const r = await p.post(`${admin.usuario.$uri}/roles`, { data: { $ref: rol.$uri } });
+      expect(r.ok()).toBe(false);
+      // El rol sigue siendo del superadministrador y el administrador no es superadministrador.
+      expect((await (await api.peticiones.get(rol.$uri)).json()).user.$ref).toBe(superadmin.$uri);
+      expect((await (await p.get(`${RAIZ}/users/me`)).json()).is_superadmin).not.toBe(true);
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
 });
 
 test.describe('permisos · superadministrador', () => {
