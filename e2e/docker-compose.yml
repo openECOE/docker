@@ -1,0 +1,58 @@
+# Entorno desechable para las pruebas de pantalla: one-for-all con base de datos NUEVA.
+# Se usa con `npm run entorno:arrancar` / `entorno:parar` / `e2e:limpio` (scripts/entorno.sh),
+# que generan `.env.entorno` con valores aleatorios. Ningún secreto se escribe en este fichero.
+# `down -v` destruye los volúmenes: la siguiente ejecución parte de una base vacía.
+name: openecoe-e2e
+services:
+  redis:
+    image: valkey/valkey:8
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?define MYSQL_ROOT_PASSWORD en .env.entorno}
+      MYSQL_DATABASE: openECOE
+      MYSQL_USER: openecoe
+      MYSQL_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env.entorno}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    tmpfs: ["/var/lib/mysql"]
+  openecoe:
+    image: openecoe/one-for-all:${E2E_IMAGEN:-uat}
+    pull_policy: never
+    ports:
+      - "${E2E_PUERTO:-8445}:8443"
+    environment:
+      OPENECOE_SECRET: ${OPENECOE_SECRET:?define OPENECOE_SECRET en .env.entorno}
+      OPENECOE_DB_HOST: db
+      OPENECOE_DB_PORT: 3306
+      OPENECOE_DB_USER: openecoe
+      OPENECOE_DB_PASSWORD: ${OPENECOE_DB_PASSWORD:?define OPENECOE_DB_PASSWORD en .env.entorno}
+      OPENECOE_DB_NAME: openECOE
+      OPENECOE_REDIS_HOST: redis
+      OPENECOE_REDIS_PORT: 6379
+      OPENECOE_REDIS_DB: 0
+      EMAIL: ${E2E_ADMIN_EMAIL:?define E2E_ADMIN_EMAIL en .env.entorno}
+      PASSWORD: ${E2E_ADMIN_PASSWORD:?define E2E_ADMIN_PASSWORD en .env.entorno}
+      FIRSTNAME: Prueba
+      SURNAME: Local
+      ORGANIZATION: E2E Org
+      ALEMBIC_UPGRADE: DO
+      DEBUG: "False"
+      OPENECOE_CHRONO_DIR: /var/lib/openecoe/chrono
+      OPENECOE_ARCHIVE_DIR: /var/lib/openecoe/archive
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - datos:/var/lib/openecoe
+    depends_on:
+      redis:
+        condition: service_started
+      db:
+        condition: service_healthy
+volumes:
+  datos:
