@@ -24,8 +24,9 @@ const estadoRonda = (api: ClienteApi, c: EcoeCompleta) => async () =>
 async function abrirCronometro(page: Page, c: EcoeCompleta): Promise<void> {
   await page.goto(`/ecoe/${c.ecoe.id}/chrono`);
   await expect(page.getByRole('button', { name: 'Iniciar' })).toBeVisible();
-  // El aviso de sonido es una notificación sin `data-testid` (ver SELECTORES-PENDIENTES.md).
-  await page.locator('.ant-notification-notice-close').first().click();
+  // El aviso de sonido solo sale si el navegador no puede reproducir: se cierra si está a la vista, sin esperarlo.
+  const aviso = page.getByTestId('aviso-sonido-cerrar');
+  if (await aviso.isVisible()) await aviso.click();
 }
 
 /** Segundos que marca la cuenta atrás de la ronda («00:17 Fase corta»); -1 si aún no hay cuenta. */
@@ -251,8 +252,25 @@ test.describe('cronómetro · cambio de estado con rondas activas', () => {
     // Pide confirmación: «Si se detiene la ECOE no se podrá recuperar el cronometraje».
     await page.locator('.ant-popover').getByRole('button', { name: 'Detener' }).click();
     await expect.poll(estadoRonda(api, c)).not.toBe('RUNNING');
-    await new Promise((r) => setTimeout(r, 1500));
 
     expect((await api.peticiones.post(`/backend/api/v1/ecoes/${c.ecoe.id}/draft`)).status()).toBe(200);
+  });
+
+  test('abortar la ronda y archivar la ECOE enseguida: ya no sale en /outside ni en el cronómetro', async ({ page, api, nombre }) => {
+    const c = await publicada(api, nombre, 40);
+    await api.cronometro(c.ecoe.id, 'start');
+    await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
+    await page.goto('/outside');
+    await expect(page.getByTestId(`outside-ecoe-${c.ecoe.id}`)).toBeVisible();
+
+    // Sin esperar a que termine el hilo de la ronda.
+    expect((await api.cronometro(c.ecoe.id, 'abort')).ok()).toBe(true);
+    await api.archivarEcoe(c.ecoe.id);
+
+    await page.goto('/outside');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId(`outside-ecoe-${c.ecoe.id}`)).toHaveCount(0);
+    const configuraciones = await (await api.peticiones.get('/chrono/configurations')).json();
+    expect(configuraciones.filter((x: any) => x?.ecoe?.id === c.ecoe.id)).toHaveLength(0);
   });
 });

@@ -250,7 +250,7 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     await page.goto(`/ecoe/${ecoeId}/chrono`);
     await expect(page.getByText('RONDA UNO')).toBeVisible();
     // El aviso de sonido no siempre aparece: se cierra solo si está a la vista, sin esperarlo.
-    const aviso = page.locator('.ant-notification-notice-close').first();
+    const aviso = page.getByTestId('aviso-sonido-cerrar');
     if (await aviso.isVisible()) await aviso.click();
     await page.getByRole('button', { name: 'Iniciar' }).click();
     await expect
@@ -335,12 +335,10 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
 
     await page.getByRole('button', { name: 'Generar', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${ecoeId}/results$`));
-    // La pantalla no habilita «Descargar» sola (fixme de la sección 14): se espera al trabajo en la API (hasta 120 s)
-    // y se recarga la pantalla.
+    // Se espera al trabajo en la API (hasta 120 s); la pantalla habilita «Descargar» sola, sin recargar.
     const trabajos = async () =>
       (await api.listarRecurso('jobs')).filter((j) => String(j.description).includes(`Generación de Notas ECOE = ${nombreEcoe}`));
     await expect.poll(async () => (await trabajos()).map((j) => [j.complete, j.progress]), { timeout: 120_000 }).toEqual([[true, 100]]);
-    await page.reload();
     const descargar = page.getByRole('button', { name: 'Descargar', exact: true }).first();
     await expect(descargar).toBeEnabled({ timeout: 30_000 });
     const [descarga] = await Promise.all([page.waitForEvent('download'), descargar.click()]);
