@@ -85,6 +85,6 @@ export default defineConfig({
     { name: 'resultados', testDir: './tests/13-resultados', dependencies: ['setup'], use: conSesion },
     { name: 'informes', testDir: './tests/14-informes', dependencies: ['setup'], use: conSesion },
     { name: 'permisos', testDir: './tests/15-permisos', dependencies: ['setup', 'setup-evaluadores'], use: conSesion },
-    // { name: 'recorrido-completo', testDir: './tests/99-recorrido-completo', dependencies: ['setup'], use: conSesion },
+    { name: 'recorrido-completo', testDir: './tests/99-recorrido-completo', dependencies: ['setup'], use: conSesion },
   ],
 });
