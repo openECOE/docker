@@ -21,10 +21,10 @@ async function ecoeConEstaciones(api: ClienteApi, nombre: (s: string) => string,
   return { ecoe, estaciones, ids: estaciones.map(id) };
 }
 
-/** Elige opciones en un `nz-select` del modal (overlay sin `data-testid`). */
+/** Elige opciones en un selector del modal: `evaluador-correo` (0) o `evaluador-estaciones` (1). */
 async function elegir(page: Page, indiceSelect: number, textos: string[], multiple = false): Promise<void> {
-  await modal(page).locator('nz-select').nth(indiceSelect).click();
-  for (const t of textos) await page.locator('.ant-select-item-option').filter({ hasText: t }).click();
+  await page.getByTestId(indiceSelect === 0 ? 'evaluador-correo' : 'evaluador-estaciones').click();
+  for (const t of textos) await page.getByTestId(`evaluador-opcion-${t}`).click();
   // En el selector múltiple el desplegable sigue abierto; en el simple se cierra solo (y un Escape cerraría el modal).
   if (multiple) await page.keyboard.press('Escape');
 }
@@ -36,8 +36,7 @@ test.describe('evaluadores', () => {
     const usuario = await api.crearUsuario(email, PASSWORD);
     await page.goto(`/ecoe/${ecoe.id}/admin/evaluators`);
 
-    // El «+» de la tabla no lleva `data-testid` (ver SELECTORES-PENDIENTES.md).
-    await page.locator('button:has(.anticon-plus-circle)').first().click();
+    await page.getByTestId('tabla-anadir').click();
     await elegir(page, 0, [email]);
     await elegir(page, 1, ['Estación 1', 'Estación 3'], true);
     await modal(page).getByRole('button', { name: 'Aceptar' }).click();
@@ -60,9 +59,9 @@ test.describe('evaluadores', () => {
 
     await fila(page, email).getByTestId('fila-editar').click();
     // Selector múltiple de estaciones: se quita la 1 (clic en su opción marcada) y se añade la 3.
-    await modal(page).locator('nz-select').last().click();
-    await page.locator('.ant-select-item-option').filter({ hasText: 'Estación 1' }).click();
-    await page.locator('.ant-select-item-option').filter({ hasText: 'Estación 3' }).click();
+    await page.getByTestId('evaluador-estaciones').click();
+    await page.getByTestId('evaluador-opcion-Estación 1').click();
+    await page.getByTestId('evaluador-opcion-Estación 3').click();
     await page.keyboard.press('Escape');
     await modal(page).getByRole('button', { name: 'Aceptar' }).click();
 
@@ -141,20 +140,19 @@ test.describe('evaluadores', () => {
 
     await importar(page, fichero);
 
-    const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores' });
+    const errores = page.getByTestId('importar-errores');
     await expect(errores).toContainText('no-existe@e2e.test');
     await expect(errores).toContainText('no encontrado');
     await expect(fila(page, 'no-existe@e2e.test')).toHaveCount(0);
     expect((await api.listarRecurso('users')).some((u) => u.email === 'no-existe@e2e.test')).toBe(false);
   });
 
-  // Fallo de la aplicación: al importar dos filas válidas del mismo evaluador y una fila con un correo inexistente,
-  // la WebUI deshace lo importado con DELETE /permissions/<id> y repite el DELETE de uno (204 y luego 404).
-  // Consola: «Error no controlado: Error: Uncaught (in promise): … "status":404 … /backend/api/v1/permissions/<id>».
-  test.fixme('importar con filas válidas y una errónea no deja errores de consola', async ({ page, api, nombre }, testInfo) => {
+  // Importación todo o nada: con una fila errónea no se crea ningún permiso, se muestra el error de la fila y la
+  // consola queda limpia (la vigilancia automática de la página falla el test si hubiera errores).
+  test('importar con filas válidas y una errónea no crea ningún permiso y muestra el error', async ({ page, api, nombre }, testInfo) => {
     const { ecoe } = await ecoeConEstaciones(api, nombre, 2);
     const email = correo(nombre, 'f');
-    await api.crearUsuario(email, PASSWORD);
+    const usuario = await api.crearUsuario(email, PASSWORD);
     await page.goto(`/ecoe/${ecoe.id}/admin/evaluators`);
     const fichero = testInfo.outputPath('evaluadores.csv');
     fs.writeFileSync(
@@ -162,6 +160,13 @@ test.describe('evaluadores', () => {
       csv([['email', 'station'], [email, 'Estación 1'], [email, 'Estación 2'], ['no-existe@e2e.test', 'Estación 1']]),
     );
     await importar(page, fichero);
-    await expect(page.locator('.ant-drawer-open').filter({ hasText: 'Errores' })).toContainText('no-existe@e2e.test');
+
+    const errores = page.getByTestId('importar-errores');
+    await expect(errores).toContainText('no-existe@e2e.test');
+    await expect(errores).toContainText('no encontrado');
+    await expect(fila(page, email)).toHaveCount(0);
+    await expect(fila(page, 'no-existe@e2e.test')).toHaveCount(0);
+    expect(await api.estacionesEvaluables(usuario.$uri)).toEqual([]);
+    expect((await api.listarRecurso('permissions', { user: Number(String(usuario.$uri).split('/').pop()) })).length).toBe(0);
   });
 });

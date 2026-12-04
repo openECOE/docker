@@ -76,8 +76,7 @@ test.describe('panel de control · usuarios', () => {
     await d.getByRole('textbox', { name: 'Nombre' }).fill('Pruebas');
     await d.getByRole('textbox', { name: 'Apellidos' }).fill('Automáticas');
     await d.locator('nz-select').click();
-    // SELECTORES-PENDIENTES: las opciones de nz-select no tienen rol «option» ni `data-testid`.
-    await page.locator('.ant-select-dropdown').getByText('evaluator', { exact: true }).click();
+    await page.getByTestId('rol-opcion-evaluator').click();
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
 
@@ -98,9 +97,8 @@ test.describe('panel de control · usuarios', () => {
     const d = page.getByRole('dialog');
     await expect(d.getByText('Editar usuario')).toBeVisible();
     await d.locator('nz-select').click();
-    const lista = page.locator('.ant-select-dropdown');
-    await lista.getByText('user', { exact: true }).click(); // añade «user»
-    await lista.getByText('evaluator', { exact: true }).click(); // quita «evaluator»
+    await page.getByTestId('rol-opcion-user').click(); // añade «user»
+    await page.getByTestId('rol-opcion-evaluator').click(); // quita «evaluator»
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
 

@@ -394,8 +394,6 @@ export class ClienteApi {
   abortarCronometroAlTerminar(ecoe: Ecoe): void {
     this.registrar(`abortar el cronómetro de la ECOE ${ecoe.id}`, async () => {
       await this.ctx.post(`${RAIZ}/ecoes/${ecoe.id}/abort`);
-      // El hilo de la ronda tarda ~1 s en notar el aborto; hasta entonces el cronómetro no deja borrar su configuración.
-      await new Promise((r) => setTimeout(r, 1500));
     });
   }
 
