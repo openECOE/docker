@@ -54,7 +54,15 @@ export default defineConfig({
   },
   projects: [
     // Guarda la sesión del administrador; de él dependen las secciones que la necesitan.
-    { name: 'setup', testDir: './tests/setup', testMatch: /.*\.setup\.ts/ },
+    { name: 'setup', testDir: './tests/setup', testMatch: /^(?!.*evaluadores).*\.setup\.ts$/ },
+    // Sesiones de dos evaluadores (sin rol y con rol `evaluator`); su teardown los borra al terminar.
+    {
+      name: 'setup-evaluadores',
+      testDir: './tests/setup',
+      testMatch: /evaluadores\.setup\.ts$/,
+      teardown: 'teardown-evaluadores',
+    },
+    { name: 'teardown-evaluadores', testDir: './tests/setup', testMatch: /evaluadores\.teardown\.ts$/ },
 
     // --- Fase 1 ---
     { name: 'humo', testDir: './tests/00-humo', dependencies: ['setup'], use: conSesion },
@@ -68,15 +76,15 @@ export default defineConfig({
     { name: 'areas', testDir: './tests/04-areas', dependencies: ['setup'], use: conSesion },
     { name: 'estaciones', testDir: './tests/05-estaciones', dependencies: ['setup'], use: conSesion },
     { name: 'preguntas', testDir: './tests/06-preguntas', dependencies: ['setup'], use: conSesion },
-    // { name: 'cronograma', testDir: './tests/07-cronograma', dependencies: ['setup'], use: conSesion },
-    // { name: 'estudiantes', testDir: './tests/08-estudiantes', dependencies: ['setup'], use: conSesion },
-    // { name: 'planificador', testDir: './tests/09-planificador', dependencies: ['setup'], use: conSesion },
-    // { name: 'evaluadores', testDir: './tests/10-evaluadores', dependencies: ['setup'], use: conSesion },
-    // { name: 'cronometro', testDir: './tests/11-cronometro', dependencies: ['setup'], use: conSesion },
-    // { name: 'evaluacion', testDir: './tests/12-evaluacion', dependencies: ['setup'], use: conSesion },
-    // { name: 'resultados', testDir: './tests/13-resultados', dependencies: ['setup'], use: conSesion },
-    // { name: 'informes', testDir: './tests/14-informes', dependencies: ['setup'], use: conSesion },
-    // { name: 'permisos', testDir: './tests/15-permisos', dependencies: ['setup'] },
-    // { name: 'recorrido-completo', testDir: './tests/99-recorrido-completo', dependencies: ['setup'], use: conSesion },
+    { name: 'cronograma', testDir: './tests/07-cronograma', dependencies: ['setup'], use: conSesion },
+    { name: 'estudiantes', testDir: './tests/08-estudiantes', dependencies: ['setup'], use: conSesion },
+    { name: 'planificador', testDir: './tests/09-planificador', dependencies: ['setup'], use: conSesion },
+    { name: 'evaluadores', testDir: './tests/10-evaluadores', dependencies: ['setup'], use: conSesion },
+    { name: 'cronometro', testDir: './tests/11-cronometro', dependencies: ['setup'], use: conSesion },
+    { name: 'evaluacion', testDir: './tests/12-evaluacion', dependencies: ['setup', 'setup-evaluadores'], use: conSesion },
+    { name: 'resultados', testDir: './tests/13-resultados', dependencies: ['setup'], use: conSesion },
+    { name: 'informes', testDir: './tests/14-informes', dependencies: ['setup'], use: conSesion },
+    { name: 'permisos', testDir: './tests/15-permisos', dependencies: ['setup', 'setup-evaluadores'], use: conSesion },
+    { name: 'recorrido-completo', testDir: './tests/99-recorrido-completo', dependencies: ['setup'], use: conSesion },
   ],
 });

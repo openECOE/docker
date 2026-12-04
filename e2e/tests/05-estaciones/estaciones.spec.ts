@@ -20,8 +20,7 @@ test.describe('estaciones', () => {
 
     await expect(fila(page, 'Triaje')).toContainText('1');
     await expect(fila(page, 'Urgencias')).toContainText('2');
-    const enApi = await api.listarRecurso('stations', { ecoe: ecoe.id });
-    expect(enApi.map((e) => [e.order, e.name]).sort()).toEqual([
+    await expect.poll(async () => (await api.listarRecurso('stations', { ecoe: ecoe.id })).map((e) => [e.order, e.name]).sort()).toEqual([
       [1, 'Triaje'],
       [2, 'Urgencias'],
     ]);
@@ -66,7 +65,7 @@ test.describe('estaciones', () => {
     await borrarFila(page, fila(page, 'Borrable'), true);
     await expect(fila(page, 'Borrable')).toHaveCount(0);
     await expect(fila(page, 'Permanece')).toBeVisible();
-    expect((await api.listarRecurso('stations', { ecoe: ecoe.id })).map((e) => e.name)).toEqual(['Permanece']);
+    await expect.poll(async () => (await api.listarRecurso('stations', { ecoe: ecoe.id })).map((e) => e.name)).toEqual(['Permanece']);
   });
 
   test('importar estaciones desde CSV, con una estación hija', async ({ page, api, nombre }, testInfo) => {
@@ -89,10 +88,12 @@ test.describe('estaciones', () => {
     for (const n of ['Madre', 'Hija', 'Suelta']) {
       await expect(page.getByRole('cell', { name: n, exact: true }).first()).toBeVisible();
     }
+    await expect
+      .poll(async () => (await api.listarRecurso('stations', { ecoe: ecoe.id })).map((e) => e.name).sort())
+      .toEqual(['Hija', 'Madre', 'Suelta']);
     const est = await api.listarRecurso('stations', { ecoe: ecoe.id });
     const madre = est.find((e) => e.name === 'Madre');
     const hija = est.find((e) => e.name === 'Hija');
-    expect(est.map((e) => e.name).sort()).toEqual(['Hija', 'Madre', 'Suelta']);
     expect(hija.parent_station?.$ref).toBe(madre.$uri);
     // La pantalla muestra el padre de la hija.
     await expect(fila(page, 'Hija')).toContainText('Madre');

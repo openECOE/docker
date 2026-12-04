@@ -143,9 +143,10 @@ test.describe('preguntas · bloques', () => {
     await borrarFila(page, page.getByRole('row').filter({ hasText: 'Bloque a borrar' }), true);
     await expect(page.getByText('Bloque a borrar', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Bloque que queda', { exact: true })).toBeVisible();
-    const quedan = await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) });
-    expect(quedan.map((x) => x.name)).toEqual(['Bloque que queda']);
-    expect(quedan.some((x) => x.$uri === b.$uri)).toBe(false);
+    // La pantalla quita la fila antes de que termine el DELETE en la API (borra las preguntas y luego el bloque): se reintenta.
+    const bloquesApi = () => api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) });
+    await expect.poll(async () => (await bloquesApi()).map((x) => x.name)).toEqual(['Bloque que queda']);
+    expect((await bloquesApi()).some((x) => x.$uri === b.$uri)).toBe(false);
   });
 });
 
@@ -200,9 +201,10 @@ test.describe('preguntas · tipos y puntos', () => {
     await c.getByRole('button', { name: 'Guardar' }).click();
     await expect(c).toBeHidden();
 
-    const guardada = await api.leerRecurso(p.$uri);
-    expect(JSON.parse(guardada.question_schema).options.map((o: any) => o.points)).toEqual([0, 0]);
-    expect(guardada.max_points).toBe(0);
+    await expect
+      .poll(async () => JSON.parse((await api.leerRecurso(p.$uri)).question_schema).options.map((o: any) => o.points))
+      .toEqual([0, 0]);
+    expect((await api.leerRecurso(p.$uri)).max_points).toBe(0);
   });
 
   test('el total de puntos nunca muestra NaN', async ({ page, api, nombre }) => {
@@ -305,7 +307,8 @@ test.describe('preguntas · importar CSV', () => {
       ['A', 1],
       ['B', 0],
     ]);
-    const bloques = await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) });
-    expect(bloques.map((b) => b.name)).toEqual(['Bloque CSV']);
+    await expect
+      .poll(async () => (await api.listarRecurso('blocks', { station: Number(e.estacion.$uri.split('/').pop()) })).map((b) => b.name))
+      .toEqual(['Bloque CSV']);
   });
 });

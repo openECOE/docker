@@ -1,0 +1,196 @@
+name: E2E (Playwright)
+
+# Batería de pruebas de pantalla (e2e/) contra una imagen one-for-all desechable.
+#  - Candidata: push de una etiqueta vX.Y.Z-rc.N. Prueba la imagen de esa etiqueta y adjunta el informe a su Release.
+#  - Nocturna: cada noche contra :develop.
+#  - Manual: workflow_dispatch con la sección y la etiqueta de la imagen.
+on:
+  push:
+    tags:
+      - 'v*-rc.*'
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      seccion:
+        description: 'Sección a ejecutar («todo» = toda la batería)'
+        type: choice
+        default: todo
+        options:
+          - todo
+          - humo
+          - autenticacion
+          - ecoe-ciclo-de-vida
+          - version-y-cache
+          - panel-de-control
+          - areas
+          - estaciones
+          - preguntas
+          - cronograma
+          - estudiantes
+          - planificador
+          - evaluadores
+          - cronometro
+          - evaluacion
+          - resultados
+          - informes
+          - permisos
+          - recorrido-completo
+      imagen:
+        description: 'Etiqueta de openecoe/one-for-all a probar'
+        type: string
+        default: develop
+
+# Sin acceso de escritura por defecto: solo el job de la candidata lo pide para subir a la Release.
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: e2e
+    outputs:
+      imagen: ${{ steps.imagen.outputs.imagen }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Elegir la imagen y la sección
+        id: imagen
+        shell: bash
+        env:
+          EVENTO: ${{ github.event_name }}
+          ETIQUETA: ${{ github.ref_name }}
+          IMAGEN_MANUAL: ${{ inputs.imagen }}
+          SECCION_MANUAL: ${{ inputs.seccion }}
+        run: |
+          seccion=todo
+          case "$EVENTO" in
+            workflow_dispatch)
+              imagen="${IMAGEN_MANUAL:-develop}"
+              seccion="${SECCION_MANUAL:-todo}" ;;
+            schedule)
+              imagen=develop ;;
+            push)
+              # La CI de build (build-one-for-all.yml) arranca a la vez con la misma etiqueta y publica la imagen con
+              # el nombre de la etiqueta de git (vX.Y.Z-rc.N), o sin la «v» si así se configura. Se espera (cada 30 s,
+              # hasta 40 min) a que exista una de las dos. En candidatas no hay imagen de reserva: probar otra versión
+              # sin avisar daría un resultado falso, así que si no aparece el job falla.
+              imagen=""
+              for _ in $(seq 1 80); do
+                for candidata in "${ETIQUETA#v}" "$ETIQUETA"; do
+                  [[ "$candidata" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || { echo "::error::Etiqueta no válida: $candidata"; exit 1; }
+                  if docker manifest inspect "openecoe/one-for-all:$candidata" >/dev/null 2>&1; then imagen="$candidata"; break 2; fi
+                done
+                echo "La imagen de ${ETIQUETA} aún no está en Docker Hub; se reintenta en 30 s."
+                sleep 30
+              done
+              if [ -z "$imagen" ]; then
+                echo "::error::La imagen openecoe/one-for-all:${ETIQUETA#v} (ni :${ETIQUETA}) no apareció en 40 minutos: ¿falló build-one-for-all.yml?"
+                exit 1
+              fi ;;
+          esac
+          # La etiqueta puede venir de una entrada manual: solo se admiten caracteres de etiqueta de Docker.
+          [[ "$imagen" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || { echo "::error::Etiqueta de imagen no válida"; exit 1; }
+          echo "imagen=$imagen" >> "$GITHUB_OUTPUT"
+          echo "seccion=$seccion" >> "$GITHUB_OUTPUT"
+          echo "Imagen: openecoe/one-for-all:$imagen · sección: $seccion" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Arrancar el entorno desechable
+        # entorno.sh genera contraseñas aleatorias (.env.entorno): el workflow no necesita secretos.
+        env:
+          E2E_IMAGEN: ${{ steps.imagen.outputs.imagen }}
+        run: bash scripts/entorno.sh arrancar
+
+      - name: Ejecutar la batería
+        env:
+          CI: 'true'
+          SECCION: ${{ steps.imagen.outputs.seccion }}
+        run: |
+          set -a; . ./.env.entorno; set +a
+          export E2E_BASE_URL="https://localhost:${E2E_PUERTO:-8445}"
+          if [ "$SECCION" = "todo" ]; then
+            npx playwright test
+          else
+            npx playwright test --project="$SECCION"
+          fi
+
+      - name: Parar el entorno
+        if: always()
+        env:
+          E2E_IMAGEN: ${{ steps.imagen.outputs.imagen }}
+        run: bash scripts/entorno.sh parar
+
+      - name: Comprimir el informe
+        if: always()
+        run: |
+          [ -d playwright-report ] && tar -czf informe-e2e.tar.gz playwright-report || true
+
+      - name: Subir el informe y las trazas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-e2e-${{ github.run_id }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Subir el informe comprimido como artefacto (para la Release)
+        if: always() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-e2e-comprimido
+          path: e2e/informe-e2e.tar.gz
+          if-no-files-found: ignore
+
+  # Solo en candidatas: adjunta el informe a la Release de la etiqueta. Es el único job con permiso de escritura.
+  release:
+    needs: e2e
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: informe-e2e-comprimido
+          path: informe
+        continue-on-error: true
+
+      - name: Adjuntar el informe a la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          if [ ! -f informe/informe-e2e.tar.gz ]; then
+            echo "No hay informe que adjuntar (el job e2e no lo generó)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if gh release view "$ETIQUETA" >/dev/null 2>&1; then
+            gh release upload "$ETIQUETA" informe/informe-e2e.tar.gz --clobber
+            echo "Informe adjuntado a la Release $ETIQUETA." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            # La Release se crea después de la etiqueta: no es un fallo, el informe queda en el artefacto.
+            echo "La Release $ETIQUETA aún no existe: el informe queda solo en el artefacto «informe-e2e-comprimido» de esta ejecución." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
