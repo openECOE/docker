@@ -128,6 +128,25 @@ for (const quien of QUIENES) {
       }
     });
 
+    test('la API solo le devuelve las respuestas de su estación', async ({ api, nombre, baseURL }) => {
+      const c = await ecoeConPermiso(api, nombre, quien);
+      const otraPregunta = (await api.listarRecurso('questions', { station: c.estacionIds[1] }))[0];
+      await api.crearRecurso('answers', {
+        student: { $ref: c.estudiantes[0].$uri },
+        station: { $ref: c.estaciones[1].$uri },
+        question: { $ref: otraPregunta.$uri },
+        answer_schema: JSON.stringify({ type: 'radio', selected: { id_option: 2, points: 1 } }),
+        points: 1,
+      });
+      const ev = await comoEvaluador(baseURL!, quien);
+      try {
+        const respuestas = await (await ev.peticiones.get(`${RAIZ}/answers`)).json();
+        expect([...new Set(respuestas.map((r: any) => r.station.$ref))]).toEqual([c.estaciones[0].$uri]);
+      } finally {
+        await ev.cerrar();
+      }
+    });
+
     if (quien === 'sinRol') {
       test('no ve los trabajos (informes y CSV) de otros usuarios ni los descarga', async ({ api, nombre, baseURL }) => {
         const c = await ecoeConPermiso(api, nombre, quien);
@@ -136,6 +155,18 @@ for (const quien of QUIENES) {
         try {
           expect(await (await ev.peticiones.get(`${RAIZ}/jobs`)).json()).toEqual([]);
           expect((await ev.peticiones.get(`${RAIZ}/jobs/${String(trabajo.$uri).split('/').pop()}`)).ok()).toBe(false);
+          expect((await ev.peticiones.get(`${trabajo.$uri}/download`)).ok()).toBe(false);
+        } finally {
+          await ev.cerrar();
+        }
+      });
+    } else {
+      test('no ve los trabajos (informes y CSV) de otros usuarios ni los descarga', async ({ api, nombre, baseURL }) => {
+        const c = await ecoeConPermiso(api, nombre, quien);
+        const trabajo = await crearTrabajo(api, c);
+        const ev = await comoEvaluador(baseURL!, quien);
+        try {
+          expect(await (await ev.peticiones.get(`${RAIZ}/jobs`)).json()).toEqual([]);
           expect((await ev.peticiones.get(`${trabajo.$uri}/download`)).ok()).toBe(false);
         } finally {
           await ev.cerrar();
@@ -197,8 +228,8 @@ test.describe('permisos · administrador de organización', () => {
     try {
       const p = admin.cliente.peticiones;
       expect((await p.post(`${RAIZ}/organizations`, { data: { name: 'E2E-no-debe-existir' } })).status()).toBe(403);
-      expect((await p.patch(otraOrg.$uri, { data: { name: 'hack' } })).status()).toBe(403);
-      expect((await p.delete(otraOrg.$uri)).status()).toBe(403);
+      expect([403, 404]).toContain((await p.patch(otraOrg.$uri, { data: { name: 'hack' } })).status());
+      expect([403, 404]).toContain((await p.delete(otraOrg.$uri)).status());
       expect((await api.listarRecurso('organizations')).some((o) => o.name === 'E2E-no-debe-existir')).toBe(false);
     } finally {
       await admin.cliente.cerrar();
@@ -213,6 +244,109 @@ test.describe('permisos · administrador de organización', () => {
       await expect(otra).toHaveURL(/\/ecoe$/);
     } finally {
       await contexto.close();
+    }
+  });
+
+  test('no puede crear ECOE en otra organización', async ({ api, nombre, baseURL }) => {
+    const otraOrg = await api.organizacionAuxiliar();
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const hack = nombre('permisos-hack');
+      const r = await admin.cliente.peticiones.post(`${RAIZ}/ecoes`, { data: { name: hack, organization: { $ref: otraOrg.$uri } } });
+      expect([403, 404]).toContain(r.status());
+      expect((await api.listarRecurso('ecoes', { name: hack })).length).toBe(0);
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('no puede ver, crear ni modificar usuarios de otra organización', async ({ api, nombre, baseURL }) => {
+    const otraOrg = await api.organizacionAuxiliar();
+    const ajeno = await api.crearUsuario(`${nombre('permisos')}@e2e.test`.toLowerCase(), 'E2e-Aa1-' + Date.now(), otraOrg.$uri);
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const p = admin.cliente.peticiones;
+      expect([403, 404]).toContain((await p.get(ajeno.$uri)).status());
+      expect([403, 404]).toContain((await p.patch(ajeno.$uri, { data: { name: 'hack' } })).status());
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('no puede darse el rol de superadministrador', async ({ api, nombre, baseURL }) => {
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const p = admin.cliente.peticiones;
+      const id = Number(String(admin.usuario.$uri).split('/').pop());
+      expect((await p.post(`${RAIZ}/roles`, { data: { name: 'superadmin', user: id } })).status()).toBe(403);
+      const yo = await (await p.get(`${RAIZ}/users/me`)).json();
+      expect(yo.is_superadmin).not.toBe(true);
+      const org = await p.post(`${RAIZ}/organizations`, { data: { name: nombre('permisos-org') } });
+      try {
+        expect(org.status()).toBe(403);
+      } finally {
+        if (org.ok()) await api.borrarRecurso((await org.json()).$uri);
+      }
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('puede dar el rol de administrador a un usuario de su organización', async ({ api, nombre, baseURL }) => {
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const propio = await api.crearUsuario(`${nombre('permisos')}@e2e.test`.toLowerCase(), 'E2e-Aa1-' + Date.now());
+      const id = Number(String(propio.$uri).split('/').pop());
+      const r = await admin.cliente.peticiones.post(`${RAIZ}/roles`, { data: { name: 'administrator', user: id } });
+      expect(r.ok()).toBe(true);
+      // Se borra con el superadministrador antes de borrar el usuario.
+      await api.borrarRecurso((await r.json()).$uri);
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('no puede modificar ni borrar a un superadministrador de su organización', async ({ api, baseURL }) => {
+    const superadmin = await api.usuarioActual();
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      // Misma organización que el superadministrador de la batería.
+      expect((await (await admin.cliente.peticiones.get(`${RAIZ}/users/me`)).json()).organization.$ref).toBe(superadmin.organization.$ref);
+      const p = admin.cliente.peticiones;
+      const idSuper = Number(String(superadmin.$uri).split('/').pop());
+      const idAdmin = Number(String(admin.usuario.$uri).split('/').pop());
+      try {
+        expect((await p.patch(superadmin.$uri, { data: { name: 'x' } })).status()).toBe(403);
+        expect((await p.delete(superadmin.$uri)).status()).toBe(403);
+        const permiso = await p.post(`${RAIZ}/permissions`, { data: { name: 'manage', object: 'users', id_object: idSuper, user: idAdmin } });
+        expect(permiso.status()).toBe(403);
+        if (permiso.ok()) await api.borrarRecurso((await permiso.json()).$uri);
+      } finally {
+        // Solo el nombre se toca en el test; se restaura por si la API lo hubiera aplicado.
+        const actual = await (await api.peticiones.get(superadmin.$uri)).json();
+        if (actual.name !== superadmin.name) await api.peticiones.patch(superadmin.$uri, { data: { name: superadmin.name } });
+      }
+    } finally {
+      await admin.cliente.cerrar();
+    }
+  });
+
+  test('no puede quedarse roles ajenos por la relación de usuario', async ({ api, baseURL }) => {
+    const superadmin = await api.usuarioActual();
+    const roles = await (await api.peticiones.get(`${superadmin.$uri}/roles`)).json();
+    expect(roles.length).toBeGreaterThan(0);
+    const rol = roles[0];
+    expect(String(rol.$ref)).toMatch(/\/roles\/\d+$/);
+    const admin = await crearAdministrador(api, baseURL!);
+    try {
+      const p = admin.cliente.peticiones;
+      const r = await p.post(`${admin.usuario.$uri}/roles`, { data: { $ref: rol.$ref } });
+      expect(r.ok()).toBe(false);
+      // El rol sigue siendo del superadministrador y el administrador no es superadministrador.
+      expect((await (await api.peticiones.get(rol.$ref)).json()).user.$ref).toBe(superadmin.$uri);
+      expect((await (await p.get(`${RAIZ}/users/me`)).json()).is_superadmin).not.toBe(true);
+    } finally {
+      await admin.cliente.cerrar();
     }
   });
 });
@@ -248,5 +382,47 @@ test.describe('permisos · superadministrador', () => {
     await page.goto('/control-panel/organizations');
     await expect(page).toHaveURL(/\/control-panel\/organizations$/);
     await expect(page.getByRole('row').filter({ hasText: otraOrg.name })).toBeVisible();
+  });
+});
+
+test.describe('permisos · solo ve su organización', () => {
+  for (const quien of QUIENES) {
+    test(`el evaluador (${quien}) lista solo su organización`, async ({ api, baseURL }) => {
+      await api.organizacionAuxiliar();
+      const ev = await comoEvaluador(baseURL!, quien);
+      try {
+        const organizaciones = await (await ev.peticiones.get(`${RAIZ}/organizations`)).json();
+        expect(organizaciones).toHaveLength(1);
+        expect(organizaciones[0].$uri).toBe(await ev.organizacionActual());
+      } finally {
+        await ev.cerrar();
+      }
+    });
+  }
+});
+
+test.describe('permisos · cronómetro desde fuera', () => {
+  test.use({ storageState: SIN_SESION });
+
+  test('el control del cronómetro no es accesible sin sesión', async ({ playwright, baseURL }) => {
+    const peticiones = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+    try {
+      expect((await peticiones.post('/chrono/load', { data: { ecoe: { id: 1 }, tfc: null } })).status(), 'POST load').toBe(404);
+      expect((await peticiones.get('/chrono/admin')).status(), 'GET admin').toBe(404);
+      expect((await peticiones.get('/chrono/1/1')).status(), 'GET 1/1').toBe(404);
+      expect((await peticiones.post('/chrono/start/1')).status(), 'POST start').toBe(404);
+      expect((await peticiones.post('/chrono/configurations', { data: {} })).status(), 'POST configurations').toBe(404);
+    } finally {
+      await peticiones.dispose();
+    }
+  });
+
+  test('las configuraciones siguen siendo públicas', async ({ playwright, baseURL }) => {
+    const peticiones = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+    try {
+      expect((await peticiones.get('/chrono/configurations')).status()).toBe(200);
+    } finally {
+      await peticiones.dispose();
+    }
   });
 });
