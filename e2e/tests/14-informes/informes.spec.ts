@@ -28,7 +28,7 @@ async function plantillas(api: ClienteApi, c: EcoeCompleta): Promise<any[]> {
   return api.listarRecurso('templates', { ecoe: c.ecoe.id });
 }
 
-// Controles de la pantalla (sin `data-testid`, ver SELECTORES-PENDIENTES.md): el editor está en un iframe.
+// Controles de la pantalla (ver SELECTORES-PENDIENTES.md para Jodit): el editor está en un iframe.
 const editor = (page: Page) => page.getByTestId('informes-editor').frameLocator('iframe').locator('body');
 const guardar = (page: Page) => page.getByTestId('informes-guardar');
 const generar = (page: Page) => page.getByTestId('informes-generar');

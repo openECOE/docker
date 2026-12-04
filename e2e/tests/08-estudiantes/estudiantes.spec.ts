@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 
 // Sección 08 · estudiantes. Cada test crea su ECOE por la API; los estudiantes quedan con ella al archivarla.
 // La pantalla no tiene buscador ni importación desde Excel (el Excel solo existe en el planificador):
-// «buscar» se cubre con la ordenación por columnas y la paginación; ver SELECTORES-PENDIENTES.md.
+// «buscar» se cubre con la ordenación por columnas y la paginación.
 
 const PLACEHOLDER_NOMBRE = 'Introduzca el nombre...';
 const PLACEHOLDER_APELLIDOS = 'Introduzca los apellidos...';

@@ -30,7 +30,7 @@ async function abrirEvaluacion(page: Page, c: EcoeCompleta): Promise<void> {
   await expect(page.getByText('Pregunta única')).toBeVisible();
 }
 
-// Controles de la pantalla de evaluación (sin `data-testid`, ver SELECTORES-PENDIENTES.md): los grupos de botones
+// Controles de la pantalla de evaluación (las opciones se localizan por posición y texto; ver SELECTORES-PENDIENTES.md): los grupos de botones
 // salen en el orden de las preguntas (única, rango y cuadrícula) y los interruptores son los de la múltiple.
 const unica = (page: Page, opcion: string) => page.locator('nz-radio-group').nth(0).getByText(opcion, { exact: true });
 const rango = (page: Page, valor: number) => page.locator('nz-radio-group').nth(1).getByText(String(valor), { exact: true });
