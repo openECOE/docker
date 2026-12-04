@@ -16,8 +16,8 @@ const PLACEHOLDER_NOMBRE = 'Introduzca el nombre...';
 const modal = (page: Page, titulo?: string | RegExp) =>
   titulo ? page.locator('.ant-modal').filter({ has: page.locator('.ant-modal-title', { hasText: titulo }) }) : page.locator('.ant-modal');
 
-/** Elige una opción de un `nz-select` abierto (las opciones no tienen rol accesible; ver SELECTORES-PENDIENTES.md). */
-const elegirOpcion = (page: Page, texto: string) => page.locator('.ant-select-dropdown').getByText(texto, { exact: true }).click();
+/** Elige un rol en el selector de roles abierto. */
+const elegirRol = (page: Page, rol: string) => page.getByTestId(`rol-opcion-${rol}`).click();
 
 /** Rellena el formulario de pregunta del cajón abierto. `puntos` son los de cada opción (o el de «Puntos» en rango). */
 async function rellenarPregunta(
@@ -27,10 +27,10 @@ async function rellenarPregunta(
   const c = cajon(page);
   await c.getByPlaceholder('Referencia').fill(d.referencia);
   await c.getByTestId('pregunta-area').click();
-  await elegirOpcion(page, 'Anamnesis');
+  await page.getByTestId('pregunta-area-opcion').getByText('Anamnesis', { exact: true }).click();
   if (d.rango) {
     await c.getByTestId('pregunta-tipo').click();
-    await elegirOpcion(page, 'Rango de valores');
+    await page.getByTestId('pregunta-tipo-opcion').getByText('Rango de valores', { exact: true }).click();
   }
   await c.getByPlaceholder('Descripción...').first().fill(d.descripcion);
   if (d.rango) await c.getByRole('textbox', { name: 'Número de divisiones' }).fill(String(d.rango));
@@ -47,15 +47,15 @@ async function rellenarPregunta(
 async function elegirFechaHora(page: Page, dia: string, hora: string, minutos: string): Promise<void> {
   const m = modal(page, 'Añadir turno');
   const panel = page.locator('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)');
-  const campoFecha = m.getByPlaceholder('Seleccionar fecha...');
-  // El calendario a veces se cierra al abrirse o el modal intercepta el clic (ver SELECTORES-PENDIENTES.md): se repite
+  const campoFecha = m.getByTestId('turno-fecha').locator('input');
+  // El calendario a veces se cierra al abrirse o el modal intercepta el clic: se repite
   // hasta que el campo de fecha tiene valor.
   await expect(async () => {
     await campoFecha.click();
     await panel.locator('.ant-picker-cell-in-view').getByText(dia, { exact: true }).click({ force: true, timeout: 2000 });
     await expect(campoFecha).not.toHaveValue('', { timeout: 1000 });
   }).toPass({ timeout: 20_000 });
-  await m.getByPlaceholder('Elegir hora...').click();
+  await m.getByTestId('turno-hora').click();
   await panel.locator('.ant-picker-time-panel-column').nth(0).getByText(hora, { exact: true }).click();
   await panel.locator('.ant-picker-time-panel-column').nth(1).getByText(minutos, { exact: true }).click();
   await panel.getByRole('button', { name: 'Aceptar' }).click();
@@ -157,7 +157,7 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
 
   await test.step('4. dos estudiantes', async () => {
     await page.goto(admin('/students'));
-    await page.locator('button:has(.anticon-plus-circle)').click();
+    await page.getByTestId('tabla-anadir').click();
     const c = cajon(page);
     await c.getByPlaceholder(PLACEHOLDER_NOMBRE).first().fill('Ana');
     await c.getByPlaceholder('Introduzca los apellidos...').first().fill('Alonso');
@@ -191,13 +191,13 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     await expect(modal(page, 'Añadir ronda')).toBeHidden();
     await expect(page.getByRole('heading', { name: 'R1' })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Quedan 2 estudiantes sin asignar' })).toBeVisible();
+    await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: 'Quedan 2 estudiantes sin asignar' })).toBeVisible();
     await page.getByRole('button', { name: 'Autoasignación de Estudiantes' }).click();
-    await modal(page, 'Autoasignación').locator('nz-select').click();
-    await page.locator('.ant-select-item-option').filter({ hasText: 'Apellidos y nombre (A-Z)' }).click();
+    await page.getByTestId('autoasignacion-criterio').click();
+    await page.getByTestId('autoasignacion-criterio-AZ').click();
     await modal(page, 'Autoasignación').getByRole('button', { name: 'Aceptar' }).click();
     await expect(modal(page, 'Autoasignación')).toBeHidden();
-    await expect(page.getByRole('heading', { name: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
+    await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
 
     await expect
       .poll(async () => (await api.listarRecurso('students', { ecoe: ecoeId })).map((e) => [e.dni, e.planner_order]).sort())
@@ -215,7 +215,7 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     await d.getByRole('textbox', { name: 'Nombre' }).fill('Evaluadora');
     await d.getByRole('textbox', { name: 'Apellidos' }).fill('Recorrido');
     await d.locator('nz-select').click();
-    await elegirOpcion(page, 'evaluator');
+    await elegirRol(page, 'evaluator');
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
     await expect(page.getByRole('row').filter({ hasText: emailEvaluador })).toContainText('evaluator');
@@ -227,11 +227,11 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     });
 
     await page.goto(admin('/evaluators'));
-    await page.locator('button:has(.anticon-plus-circle)').first().click();
-    await modal(page, 'valuador').locator('nz-select').nth(0).click();
-    await page.locator('.ant-select-item-option').filter({ hasText: emailEvaluador }).click();
-    await modal(page, 'valuador').locator('nz-select').nth(1).click();
-    await page.locator('.ant-select-item-option').filter({ hasText: 'Estación uno' }).click();
+    await page.getByTestId('tabla-anadir').first().click();
+    await page.getByTestId('evaluador-correo').click();
+    await page.getByTestId(`evaluador-opcion-${emailEvaluador}`).click();
+    await page.getByTestId('evaluador-estaciones').click();
+    await page.getByTestId('evaluador-opcion-Estación uno').click();
     await page.keyboard.press('Escape');
     await modal(page, 'valuador').getByRole('button', { name: 'Aceptar' }).click();
     await expect(modal(page, 'valuador')).toBeHidden();
@@ -252,7 +252,7 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     // El aviso de sonido no siempre aparece: se cierra solo si está a la vista, sin esperarlo.
     const aviso = page.getByTestId('aviso-sonido-cerrar');
     if (await aviso.isVisible()) await aviso.click();
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
     await expect
       .poll(async () => Object.values(await api.estadoRondas(ecoeId)))
       .toEqual(['RUNNING']);
@@ -264,16 +264,16 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
       const ev = await contexto.newPage();
       await iniciarSesion(ev, emailEvaluador, CLAVE);
       await ev.goto(`/ecoe/${ecoeId}/eval`);
-      await ev.getByRole('heading', { name: /^T1 - \d{1,2}:\d\d/ }).click();
+      await ev.getByTestId('eval-turno').filter({ hasText: /T1 - \d{1,2}:\d\d/ }).click();
       await expect(ev.getByText('Pregunta única')).toBeVisible();
       await expect(ev.getByText('ALONSO, ANA')).toBeVisible();
-      // Controles sin `data-testid` (ver SELECTORES-PENDIENTES.md): grupos de botones en el orden de las preguntas.
+      // Opciones: grupos de botones en el orden de las preguntas (las de rango no tienen `data-testid` por opción).
       const unica = (opcion: string) => ev.locator('nz-radio-group').nth(0).getByText(opcion, { exact: true });
       const rango = (valor: number) => ev.locator('nz-radio-group').nth(1).getByText(String(valor), { exact: true });
 
       await unica('Opción 2').click();
       await rango(4).click();
-      await ev.locator('button:has(.anticon-right)').first().click();
+      await ev.getByTestId('alumno-siguiente').click();
       await expect(ev.getByText('BRAVO, BETO')).toBeVisible();
       await unica('Opción 1').click();
       await rango(2).click();
@@ -295,13 +295,13 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
 
   await test.step('9. como administrador, generar los resultados y comprobar las notas', async () => {
     await page.goto(`/ecoe/${ecoeId}/results`);
-    const generar = page.getByRole('button', { name: 'Generar', exact: true }).last();
-    const descargar = page.getByRole('button', { name: 'Descargar', exact: true }).last();
+    const generar = page.getByTestId('resultados-generar-datos');
+    const descargar = page.getByTestId('resultados-descargar-datos');
     await generar.click();
     await expect(descargar).toBeEnabled({ timeout: 60_000 });
 
     await page.goto(`/ecoe/${ecoeId}/results/grades`);
-    const tabla = page.locator('nz-table').nth(0);
+    const tabla = page.getByTestId('tabla-notas');
     await expect(tabla).toBeVisible();
     const filas = async () => {
       const celdas = await tabla.locator('tbody tr').evaluateAll((trs) =>
@@ -327,19 +327,19 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     const editor = page.frameLocator('iframe').locator('body');
     await editor.click();
     await page.keyboard.type('Informe de {{ name }} {{ surnames }}');
-    await page.getByRole('button', { name: 'Guardar plantilla' }).click();
+    await page.getByTestId('informes-guardar').click();
     await expect(page.getByText('Plantilla guardada correctamente')).toBeVisible();
     await expect
       .poll(async () => (await api.listarRecurso('templates', { ecoe: ecoeId }))[0]?.html ?? '')
       .toContain('Informe de {{ name }} {{ surnames }}');
 
-    await page.getByRole('button', { name: 'Generar', exact: true }).click();
+    await page.getByTestId('informes-generar').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${ecoeId}/results$`));
     // Se espera al trabajo en la API (hasta 120 s); la pantalla habilita «Descargar» sola, sin recargar.
     const trabajos = async () =>
       (await api.listarRecurso('jobs')).filter((j) => String(j.description).includes(`Generación de Notas ECOE = ${nombreEcoe}`));
     await expect.poll(async () => (await trabajos()).map((j) => [j.complete, j.progress]), { timeout: 120_000 }).toEqual([[true, 100]]);
-    const descargar = page.getByRole('button', { name: 'Descargar', exact: true }).first();
+    const descargar = page.getByTestId('resultados-descargar-informes');
     await expect(descargar).toBeEnabled({ timeout: 30_000 });
     const [descarga] = await Promise.all([page.waitForEvent('download'), descargar.click()]);
     const zip = await JSZip.loadAsync(fs.readFileSync(await descarga.path()));

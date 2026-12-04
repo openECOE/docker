@@ -23,7 +23,7 @@ const estadoRonda = (api: ClienteApi, c: EcoeCompleta) => async () =>
 /** Abre la pantalla del cronómetro y cierra el aviso «Sonido desactivado», que tapa «Poner en borrador». */
 async function abrirCronometro(page: Page, c: EcoeCompleta): Promise<void> {
   await page.goto(`/ecoe/${c.ecoe.id}/chrono`);
-  await expect(page.getByRole('button', { name: 'Iniciar' })).toBeVisible();
+  await expect(page.getByTestId('crono-iniciar')).toBeVisible();
   // El aviso de sonido solo sale si el navegador no puede reproducir: se cierra si está a la vista, sin esperarlo.
   const aviso = page.getByTestId('aviso-sonido-cerrar');
   if (await aviso.isVisible()) await aviso.click();
@@ -31,7 +31,7 @@ async function abrirCronometro(page: Page, c: EcoeCompleta): Promise<void> {
 
 /** Segundos que marca la cuenta atrás de la ronda («00:17 Fase corta»); -1 si aún no hay cuenta. */
 async function segundos(page: Page): Promise<number> {
-  const t = await page.getByText(/^\s*\d\d:\d\d Fase corta/).first().innerText().catch(() => '');
+  const t = await page.getByTestId('crono-cuenta-atras').first().innerText().catch(() => '');
   const m = t.match(/(\d\d):(\d\d)/);
   return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
 }
@@ -48,7 +48,7 @@ test.describe('cronómetro · iniciar, pausar, reanudar y bucle', () => {
 
     await page.goto(`/ecoe/${c.ecoe.id}/chrono`);
     await expect(page.getByText('RONDA UNO')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Iniciar' })).toBeEnabled();
+    await expect(page.getByTestId('crono-iniciar')).toBeEnabled();
     await expect.poll(estadoRonda(api, c)).toBe('CREATED');
   });
 
@@ -56,11 +56,11 @@ test.describe('cronómetro · iniciar, pausar, reanudar y bucle', () => {
     const c = await publicada(api, nombre, 40);
     await abrirCronometro(page, c);
 
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
 
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
-    await expect(page.getByRole('button', { name: 'Iniciar' })).toBeDisabled();
-    await expect(page.getByText('(Vuelta 1/2)').first()).toBeVisible();
+    await expect(page.getByTestId('crono-iniciar')).toBeDisabled();
+    await expect(page.getByTestId('crono-vuelta').filter({ hasText: '(Vuelta 1/2)' }).first()).toBeVisible();
     // La cuenta atrás baja: primero hay cuenta y luego marca menos.
     await expect.poll(() => segundos(page)).toBeGreaterThan(0);
     const antes = await segundos(page);
@@ -70,32 +70,36 @@ test.describe('cronómetro · iniciar, pausar, reanudar y bucle', () => {
   test('pausar y reanudar todas las rondas', async ({ page, api, nombre }) => {
     const c = await publicada(api, nombre, 40);
     await abrirCronometro(page, c);
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
 
-    await page.getByRole('button', { name: 'Pausar todo' }).click();
+    await page.getByTestId('crono-pausar-todo').click();
     await expect.poll(estadoRonda(api, c)).toBe('PAUSED');
-    await expect(page.getByRole('button', { name: 'Continuar todo' })).toBeVisible();
+    await expect(page.getByTestId('crono-pausar-todo')).toContainText('Continuar todo');
     // En pausa la cuenta atrás se detiene: no cambia durante un par de segundos.
     const enPausa = await segundos(page);
     await page.waitForTimeout(2500);
     expect(await segundos(page)).toBe(enPausa);
 
-    await page.getByRole('button', { name: 'Continuar todo' }).click();
+    await page.getByTestId('crono-pausar-todo').click();
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
-    await expect(page.getByRole('button', { name: 'Pausar todo' })).toBeVisible();
+    await expect(page.getByTestId('crono-pausar-todo')).toContainText('Pausar todo');
     await expect.poll(() => segundos(page), { timeout: 10_000 }).toBeLessThan(enPausa);
   });
 
   test('pausar y reanudar una sola ronda desde su tarjeta', async ({ page, api, nombre }) => {
     const c = await publicada(api, nombre, 40);
     await abrirCronometro(page, c);
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
 
-    await page.getByRole('button', { name: 'Pausar', exact: true }).click();
+    // El mismo botón alterna «Pausar» / «Continuar»: se espera a que cambie su texto antes de volver a pulsarlo.
+    const boton = page.getByTestId(`crono-ronda-pausar-${idDe(c.ronda)}`);
+    await expect(boton).toContainText('Pausar');
+    await boton.click();
     await expect.poll(estadoRonda(api, c)).toBe('PAUSED');
-    await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+    await expect(boton).toContainText('Continuar');
+    await boton.click();
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
   });
 
@@ -106,16 +110,16 @@ test.describe('cronómetro · iniciar, pausar, reanudar y bucle', () => {
     await abrirCronometro(page, c);
 
     const peticion = page.waitForRequest((r) => r.url().endsWith(`/ecoes/${c.ecoe.id}/loop`) && r.method() === 'POST');
-    await page.getByRole('button', { name: 'Activar bucle' }).click();
+    await page.getByTestId('crono-bucle').click();
     expect((await peticion).postDataJSON()).toEqual({ loop: true });
     await expect(page.getByRole('button', { name: 'Desactivar bucle' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
     // Llega a la 2.ª vuelta y, en bucle, vuelve a la 1.ª sin quedar nunca terminada.
-    await expect(page.getByText('(Vuelta 2/2)').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('(Vuelta 1/2)').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('crono-vuelta').filter({ hasText: '(Vuelta 2/2)' }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('crono-vuelta').filter({ hasText: '(Vuelta 1/2)' }).first()).toBeVisible({ timeout: 15_000 });
     expect(['RUNNING', 'CREATED']).toContain(await estadoRonda(api, c)());
-    await expect(page.getByRole('button', { name: 'Iniciar' })).toBeDisabled();
+    await expect(page.getByTestId('crono-iniciar')).toBeDisabled();
   });
 });
 
@@ -127,17 +131,16 @@ test.describe('cronómetro · pantalla externa', () => {
 
     await page.goto('/outside');
     await expect(page.getByText('Crónometros activos')).toBeVisible();
-    // En la lista, la ECOE aparece en mayúsculas junto a su ronda.
-    const fila = page.locator('nz-list-item').filter({ hasText: c.ecoe.name.toUpperCase() }).first();
+    const fila = page.getByTestId(`outside-ecoe-${c.ecoe.id}`);
     await expect(fila).toBeVisible();
-    await fila.getByText('Ronda uno').click();
+    await page.getByTestId(`outside-ronda-${idDe(c.ronda)}`).click();
 
     await expect(page).toHaveURL(new RegExp(`/outside/ecoe/${c.ecoe.id}/round/${idDe(c.ronda)}$`));
     await expect(page.getByText(`${c.ecoe.name} - Ronda uno`)).toBeVisible();
     await expect.poll(() => segundos(page)).toBeGreaterThan(0);
     const antes = await segundos(page);
     await expect.poll(() => segundos(page), { timeout: 10_000 }).toBeLessThan(antes);
-    await expect(page.getByText('(Vuelta 1/2)').first()).toBeVisible();
+    await expect(page.getByTestId('crono-vuelta').filter({ hasText: '(Vuelta 1/2)' }).first()).toBeVisible();
   });
 
   test('la pantalla externa por URL directa se pone en marcha con la ronda y avanza de vuelta', async ({
@@ -152,8 +155,8 @@ test.describe('cronómetro · pantalla externa', () => {
 
     await api.cronometro(c.ecoe.id, 'start');
 
-    await expect(page.getByText(/^\s*00:0[0-3] Fase corta/).first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('(Vuelta 2/2)').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('crono-cuenta-atras').filter({ hasText: /^\s*00:0[0-3] Fase corta/ }).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('crono-vuelta').filter({ hasText: '(Vuelta 2/2)' }).first()).toBeVisible({ timeout: 15_000 });
   });
 });
 
@@ -245,10 +248,10 @@ test.describe('cronómetro · cambio de estado con rondas activas', () => {
   test('tras detener la ronda sí se puede pasar a borrador', async ({ page, api, nombre }) => {
     const c = await publicada(api, nombre, 40);
     await abrirCronometro(page, c);
-    await page.getByRole('button', { name: 'Iniciar' }).click();
+    await page.getByTestId('crono-iniciar').click();
     await expect.poll(estadoRonda(api, c)).toBe('RUNNING');
 
-    await page.getByText('Detener', { exact: true }).click();
+    await page.getByTestId('crono-detener').click();
     // Pide confirmación: «Si se detiene la ECOE no se podrá recuperar el cronometraje».
     await page.locator('.ant-popover').getByRole('button', { name: 'Detener' }).click();
     await expect.poll(estadoRonda(api, c)).not.toBe('RUNNING');

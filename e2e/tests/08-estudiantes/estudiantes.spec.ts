@@ -24,8 +24,7 @@ test.describe('estudiantes', () => {
   test('crear dos estudiantes desde la pantalla y verlos en la API', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('estudiantes'));
     await page.goto(`/ecoe/${ecoe.id}/admin/students`);
-    // El «+» de esta tabla no lleva `data-testid` (ver SELECTORES-PENDIENTES.md).
-    await page.locator('button:has(.anticon-plus-circle)').click();
+    await page.getByTestId('tabla-anadir').click();
 
     const c = cajon(page);
     await c.getByPlaceholder(PLACEHOLDER_NOMBRE).first().fill('Lucía');
@@ -51,11 +50,9 @@ test.describe('estudiantes', () => {
     await page.goto(`/ecoe/${ecoe.id}/admin/students`);
 
     await fila(page, '33333333C').getByTestId('fila-editar').click();
-    // Fila en edición: DNI, apellidos y nombre, por este orden (sin `data-testid`).
-    const campos = page.locator('tbody tr').filter({ has: page.getByTestId('fila-guardar') }).getByRole('textbox');
-    await campos.nth(0).fill('44444444D');
-    await campos.nth(1).fill('Apellido Nuevo');
-    await campos.nth(2).fill('Nuevo');
+    await page.getByTestId('estudiante-dni').fill('44444444D');
+    await page.getByTestId('estudiante-apellidos').fill('Apellido Nuevo');
+    await page.getByTestId('estudiante-nombre').fill('Nuevo');
     await page.getByTestId('fila-guardar').click();
 
     await expect(fila(page, '44444444D')).toContainText('Nuevo');
@@ -108,8 +105,8 @@ test.describe('estudiantes', () => {
 
     await fila(page, '71000001A').getByRole('checkbox').check();
     await fila(page, '71000002B').getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
-    // Confirmación del borrado múltiple (overlay sin `data-testid`).
+    await page.getByTestId('estudiantes-borrar-seleccion').click();
+    // Confirmación del borrado múltiple (popconfirm de ng-zorro 11, sin `data-testid`).
     await page.getByRole('button', { name: /Aceptar|Eliminar/ }).last().click();
 
     await expect(fila(page, '71000003C')).toBeVisible();

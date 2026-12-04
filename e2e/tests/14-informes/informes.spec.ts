@@ -29,9 +29,9 @@ async function plantillas(api: ClienteApi, c: EcoeCompleta): Promise<any[]> {
 }
 
 // Controles de la pantalla (sin `data-testid`, ver SELECTORES-PENDIENTES.md): el editor está en un iframe.
-const editor = (page: Page) => page.frameLocator('iframe').locator('body');
-const guardar = (page: Page) => page.getByRole('button', { name: 'Guardar plantilla' });
-const generar = (page: Page) => page.getByRole('button', { name: 'Generar', exact: true });
+const editor = (page: Page) => page.getByTestId('informes-editor').frameLocator('iframe').locator('body');
+const guardar = (page: Page) => page.getByTestId('informes-guardar');
+const generar = (page: Page) => page.getByTestId('informes-generar');
 const botonEditor = (page: Page, etiqueta: string) => page.locator(`[aria-label="${etiqueta}"] button`);
 const AVISO_IMAGENES = 'Las imágenes de la plantilla deben ir incrustadas (formato data:)';
 
@@ -58,7 +58,7 @@ async function docxMinimo(texto: string): Promise<Buffer> {
   return z.generateAsync({ type: 'nodebuffer' });
 }
 
-const descargarInformes = (page: Page) => page.getByRole('button', { name: 'Descargar', exact: true }).first();
+const descargarInformes = (page: Page) => page.getByTestId('resultados-descargar-informes');
 
 /** Trabajos de generación de informes de la ECOE (`Generación de Notas ECOE = <nombre>`). */
 async function trabajosDeInformes(api: ClienteApi, c: EcoeCompleta): Promise<any[]> {

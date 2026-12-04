@@ -69,8 +69,8 @@ test.describe('ECOE · ciclo de vida', () => {
     await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${ecoe.id}/admin$`));
     await page.getByTestId('ecoe-renombrar').click();
-    // El cajón de renombrar de la información de la ECOE no lleva `data-testid`.
-    await cajonAbierto(page).getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
+    const cajon = page.getByTestId('ecoe-cajon-renombrar');
+    await cajon.getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
     await cajonAbierto(page).getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByTestId('ecoe-titulo')).toContainText(nuevo);
