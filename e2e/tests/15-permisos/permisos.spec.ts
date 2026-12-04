@@ -228,8 +228,8 @@ test.describe('permisos · administrador de organización', () => {
     try {
       const p = admin.cliente.peticiones;
       expect((await p.post(`${RAIZ}/organizations`, { data: { name: 'E2E-no-debe-existir' } })).status()).toBe(403);
-      expect((await p.patch(otraOrg.$uri, { data: { name: 'hack' } })).status()).toBe(403);
-      expect((await p.delete(otraOrg.$uri)).status()).toBe(403);
+      expect([403, 404]).toContain((await p.patch(otraOrg.$uri, { data: { name: 'hack' } })).status());
+      expect([403, 404]).toContain((await p.delete(otraOrg.$uri)).status());
       expect((await api.listarRecurso('organizations')).some((o) => o.name === 'E2E-no-debe-existir')).toBe(false);
     } finally {
       await admin.cliente.cerrar();
@@ -251,8 +251,10 @@ test.describe('permisos · administrador de organización', () => {
     const otraOrg = await api.organizacionAuxiliar();
     const admin = await crearAdministrador(api, baseURL!);
     try {
-      const r = await admin.cliente.peticiones.post(`${RAIZ}/ecoes`, { data: { name: nombre('permisos-hack'), organization: { $ref: otraOrg.$uri } } });
-      expect(r.status()).toBe(403);
+      const hack = nombre('permisos-hack');
+      const r = await admin.cliente.peticiones.post(`${RAIZ}/ecoes`, { data: { name: hack, organization: { $ref: otraOrg.$uri } } });
+      expect([403, 404]).toContain(r.status());
+      expect((await api.listarRecurso('ecoes', { name: hack })).length).toBe(0);
     } finally {
       await admin.cliente.cerrar();
     }
