@@ -334,13 +334,14 @@ test.describe('permisos · administrador de organización', () => {
     const roles = await (await api.peticiones.get(`${superadmin.$uri}/roles`)).json();
     expect(roles.length).toBeGreaterThan(0);
     const rol = roles[0];
+    expect(String(rol.$ref)).toMatch(/\/roles\/\d+$/);
     const admin = await crearAdministrador(api, baseURL!);
     try {
       const p = admin.cliente.peticiones;
-      const r = await p.post(`${admin.usuario.$uri}/roles`, { data: { $ref: rol.$uri } });
+      const r = await p.post(`${admin.usuario.$uri}/roles`, { data: { $ref: rol.$ref } });
       expect(r.ok()).toBe(false);
       // El rol sigue siendo del superadministrador y el administrador no es superadministrador.
-      expect((await (await api.peticiones.get(rol.$uri)).json()).user.$ref).toBe(superadmin.$uri);
+      expect((await (await api.peticiones.get(rol.$ref)).json()).user.$ref).toBe(superadmin.$uri);
       expect((await (await p.get(`${RAIZ}/users/me`)).json()).is_superadmin).not.toBe(true);
     } finally {
       await admin.cliente.cerrar();
