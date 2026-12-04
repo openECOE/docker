@@ -274,6 +274,71 @@ export class ClienteApi {
     });
   }
 
+  /** Fase del cronograma con su `schedule` (los eventos «Iniciar» y «Fin» los crea la pantalla, no la API). */
+  async crearFase(ecoe: Ecoe, name: string, order: number, durationSeg: number): Promise<any> {
+    const stage = await this.crearRecurso('stages', { ecoe: { $ref: ecoe.uri }, name, order, duration: durationSeg });
+    const schedule = await this.crearRecurso('schedules', { ecoe: { $ref: ecoe.uri }, stage: { $ref: stage.$uri } });
+    return { ...stage, schedule };
+  }
+
+  async crearEvento(
+    fase: { schedule: { $uri: string } },
+    time: number,
+    text: string,
+    sound: string | null = null,
+    isCountdown = false,
+  ): Promise<any> {
+    return this.crearRecurso('events', {
+      schedule: { $ref: fase.schedule.$uri },
+      time,
+      text,
+      sound,
+      is_countdown: isCountdown,
+    });
+  }
+
+  async crearEstudiante(ecoe: Ecoe, name: string, surnames: string, dni: string | null): Promise<any> {
+    return this.crearRecurso('students', { ecoe: { $ref: ecoe.uri }, name, surnames, dni });
+  }
+
+  /** Crea `datos.length` estudiantes en paralelo (de 20 en 20); devuelve los creados en el mismo orden. */
+  async crearEstudiantes(ecoe: Ecoe, datos: Array<{ name: string; surnames: string; dni: string | null }>): Promise<any[]> {
+    const creados: any[] = [];
+    for (let i = 0; i < datos.length; i += 20) {
+      creados.push(
+        ...(await Promise.all(datos.slice(i, i + 20).map((d) => this.crearEstudiante(ecoe, d.name, d.surnames, d.dni)))),
+      );
+    }
+    return creados;
+  }
+
+  async crearRonda(ecoe: Ecoe, round_code: string, description: string): Promise<any> {
+    return this.crearRecurso('rounds', { ecoe: { $ref: ecoe.uri }, round_code, description });
+  }
+
+  async crearTurno(ecoe: Ecoe, shift_code: string, inicio: Date): Promise<any> {
+    return this.crearRecurso('shifts', {
+      ecoe: { $ref: ecoe.uri },
+      shift_code,
+      time_start: { $date: inicio.getTime() },
+    });
+  }
+
+  /** Planificador = pareja ronda × turno (grupo de estudiantes). */
+  async crearPlanificador(ronda: { $uri: string }, turno: { $uri: string }): Promise<any> {
+    return this.crearRecurso('planners', { round: { $ref: ronda.$uri }, shift: { $ref: turno.$uri } });
+  }
+
+  /** Asigna o quita (planner = null) estudiantes a un planificador, por URI. */
+  async asignarEstudiante(estudiante: { $uri: string }, planner: { $uri: string } | null, orden: number | null): Promise<void> {
+    await this.ok(
+      await this.ctx.patch(estudiante.$uri, {
+        data: { planner: planner ? { $ref: planner.$uri } : null, planner_order: orden },
+      }),
+      `Asignar ${estudiante.$uri}`,
+    );
+  }
+
   /** Crea un usuario (con roles opcionales) en la organización indicada y lo borra al terminar. */
   async crearUsuario(email: string, password: string, org?: string, roles: string[] = []): Promise<any> {
     const u = await this.crearRecurso('users', {
@@ -288,6 +353,56 @@ export class ClienteApi {
       await this.crearRecurso('roles', { name, user: Number(String(u.$uri).split('/').pop()) });
     }
     return u;
+  }
+
+  /** Permisos de evaluación (`evaluate` sobre estaciones) de un usuario: ids de estación, ordenados. */
+  async estacionesEvaluables(usuarioUri: string): Promise<number[]> {
+    const id = Number(usuarioUri.split('/').pop());
+    return (await this.listarRecurso('permissions', { user: id }))
+      .filter((p) => p.name === 'evaluate' && p.object === 'stations')
+      .map((p) => p.id_object as number)
+      .sort((a, b) => a - b);
+  }
+
+  /** Da permiso de evaluar una estación a un usuario (como lo hace la pantalla de evaluadores). */
+  async asignarEvaluador(usuarioUri: string, estacionId: number): Promise<any> {
+    return this.crearRecurso('permissions', {
+      user: { $ref: usuarioUri },
+      name: 'evaluate',
+      id_object: estacionId,
+      object: 'stations',
+    });
+  }
+
+  // ------------------------------------------------ cronómetro
+
+  /** Llamada del cronómetro de la ECOE (`start`, `play`, `pause`, `abort`, `loop`); devuelve la respuesta sin lanzar. */
+  async cronometro(ecoeId: number, accion: 'start' | 'play' | 'pause' | 'abort' | 'loop', data?: object): Promise<APIResponse> {
+    return this.ctx.post(`${RAIZ}/ecoes/${ecoeId}/${accion}`, data ? { data } : {});
+  }
+
+  /** Estado de cada ronda (`CREATED`, `RUNNING`, `PAUSED`, `FINISHED`, `ABORTED`) según el cronómetro: `{ <idRonda>: estado }`. */
+  async estadoRondas(ecoeId: number): Promise<Record<string, string>> {
+    const r = await this.ctx.get('/chrono/rounds-status/' + ecoeId);
+    return r.ok() ? r.json() : {};
+  }
+
+  /**
+   * Registra que, al terminar el test, se aborte el cronómetro de la ECOE antes de archivarla (la limpieza se
+   * ejecuta en orden inverso: llamar a esto DESPUÉS de crear la ECOE). Si no, una ronda en marcha impide archivarla.
+   */
+  abortarCronometroAlTerminar(ecoe: Ecoe): void {
+    this.registrar(`abortar el cronómetro de la ECOE ${ecoe.id}`, async () => {
+      await this.ctx.post(`${RAIZ}/ecoes/${ecoe.id}/abort`);
+      // El hilo de la ronda tarda ~1 s en notar el aborto; hasta entonces el cronómetro no deja borrar su configuración.
+      await new Promise((r) => setTimeout(r, 1500));
+    });
+  }
+
+  /** Publica la ECOE (carga su configuración en el cronómetro) y registra que se aborte el cronómetro al terminar. */
+  async publicarConCronometro(ecoe: Ecoe): Promise<void> {
+    await this.publicarEcoe(ecoe.id);
+    this.abortarCronometroAlTerminar(ecoe);
   }
 
   /** Registra el borrado del usuario con ese correo (creado desde la pantalla). */

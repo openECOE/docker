@@ -22,8 +22,7 @@ test.describe('áreas', () => {
 
     await expect(fila(page, 'Anamnesis')).toContainText('1');
     await expect(fila(page, 'Exploración')).toContainText('2');
-    const enApi = await api.listarRecurso('areas', { ecoe: ecoe.id });
-    expect(enApi.map((a) => [a.name, a.code]).sort()).toEqual([
+    await expect.poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => [a.name, a.code]).sort()).toEqual([
       ['Anamnesis', '1'],
       ['Exploración', '2'],
     ]);
@@ -54,9 +53,8 @@ test.describe('áreas', () => {
     await borrarFila(page, fila(page, 'Para borrar'));
     await expect(fila(page, 'Para borrar')).toHaveCount(0);
     await expect(fila(page, 'Se queda')).toBeVisible();
-    const restantes = await api.listarRecurso('areas', { ecoe: ecoe.id });
-    expect(restantes.map((a) => a.name)).toEqual(['Se queda']);
-    expect(restantes.some((a) => a.$uri === area.$uri)).toBe(false);
+    await expect.poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name)).toEqual(['Se queda']);
+    expect((await api.listarRecurso('areas', { ecoe: ecoe.id })).some((a) => a.$uri === area.$uri)).toBe(false);
   });
 
   test('importar áreas desde CSV: las válidas entran y la errónea se muestra con su mensaje', async ({
@@ -94,7 +92,8 @@ test.describe('áreas', () => {
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('409');
     await expect(errores.getByText('CONFLICT', { exact: true })).toHaveCount(1);
-    const nombres = (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name).sort();
-    expect(nombres).toEqual(['Importada dos', 'Importada uno', 'Repetida']);
+    await expect
+      .poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name).sort())
+      .toEqual(['Importada dos', 'Importada uno', 'Repetida']);
   });
 });

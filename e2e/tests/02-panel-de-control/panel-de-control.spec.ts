@@ -39,8 +39,8 @@ test.describe('panel de control · datos personales', () => {
     await expect(dialogo).toBeHidden();
 
     // En la API: la nueva vale y la vieja ya no.
-    expect(await api.credencialesValidas(email, CLAVE_NUEVA)).toBe(true);
-    expect(await api.credencialesValidas(email, CLAVE)).toBe(false);
+    await expect.poll(() => api.credencialesValidas(email, CLAVE_NUEVA)).toBe(true);
+    await expect.poll(() => api.credencialesValidas(email, CLAVE)).toBe(false);
 
     // Y por pantalla: entrar con la nueva funciona.
     await page.context().clearCookies();
@@ -84,9 +84,9 @@ test.describe('panel de control · usuarios', () => {
     const fila = page.getByRole('row').filter({ hasText: email });
     await expect(fila).toContainText('evaluator');
     await expect(fila).toContainText('Automáticas');
-    expect(await api.credencialesValidas(email, CLAVE)).toBe(true);
+    await expect.poll(() => api.credencialesValidas(email, CLAVE)).toBe(true);
     const [u] = (await api.listarRecurso('users')).filter((x) => x.email === email);
-    expect(await api.rolesDe(u.$uri)).toEqual(['evaluator']);
+    await expect.poll(() => api.rolesDe(u.$uri)).toEqual(['evaluator']);
   });
 
   test('editar los roles de un usuario', async ({ page, api, nombre }) => {
@@ -129,8 +129,8 @@ test.describe('panel de control · usuarios', () => {
 
     await expect(page.getByRole('row').filter({ hasText: emails[0] })).toContainText('evaluator');
     await expect(page.getByRole('row').filter({ hasText: emails[1] })).toContainText('administrator');
-    expect(await api.credencialesValidas(emails[0], CLAVE)).toBe(true);
-    expect(await api.credencialesValidas(emails[1], CLAVE)).toBe(true);
+    await expect.poll(() => api.credencialesValidas(emails[0], CLAVE)).toBe(true);
+    await expect.poll(() => api.credencialesValidas(emails[1], CLAVE)).toBe(true);
   });
 
   test('borrar un usuario seleccionado', async ({ page, api, nombre }) => {
@@ -144,7 +144,7 @@ test.describe('panel de control · usuarios', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).click();
 
     await expect(fila).toHaveCount(0);
-    expect((await api.listarRecurso('users')).some((x) => x.email === email)).toBe(false);
+    await expect.poll(async () => (await api.listarRecurso('users')).some((x) => x.email === email)).toBe(false);
   });
 });
 
@@ -158,8 +158,8 @@ test.describe('panel de control · organizaciones', () => {
     await d.getByRole('button', { name: 'Aceptar' }).click();
 
     await expect(page.getByRole('row').filter({ hasText: n })).toBeVisible();
+    await expect.poll(async () => (await api.listarRecurso('organizations')).some((o) => o.name === n)).toBe(true);
     const [org] = (await api.listarRecurso('organizations')).filter((o) => o.name === n);
-    expect(org).toBeTruthy();
     api.limpiarOrganizacion(org.$uri);
   });
 

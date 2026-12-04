@@ -67,3 +67,12 @@ export async function borrarFila(page: Page, f: Locator, segundaConfirmacion = f
 export function csv(filas: string[][]): string {
   return '﻿' + filas.map((f) => f.map((c) => `"${c}"`).join(';')).join('\n') + '\n';
 }
+
+/** Inicia sesión desde el formulario de acceso (en una página sin sesión). */
+export async function iniciarSesion(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Correo electrónico' }).fill(email);
+  await page.getByRole('textbox', { name: 'Contraseña' }).fill(password);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
