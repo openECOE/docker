@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { irAInicio, leerPie, pieVersion } from '../../fixtures/pantalla';
 
@@ -68,5 +69,36 @@ test.describe('versión y caché', () => {
 
     await pieVersion(page).click();
     await expect(page.getByRole('dialog').getByText(AVISO_CACHE)).toBeVisible();
+  });
+
+  test.describe('pie sin scroll a 1366×768', () => {
+    test.use({ viewport: { width: 1366, height: 768 } });
+
+    /** El documento no desborda la ventana y el pie queda a la vista. */
+    async function sinScrollYPieVisible(page: Page): Promise<void> {
+      await expect(pieVersion(page)).toBeVisible();
+      const m = await page.evaluate(() => ({
+        alto: document.documentElement.scrollHeight,
+        ventana: window.innerHeight,
+        pie: document.querySelector('nz-footer')!.getBoundingClientRect().bottom,
+      }));
+      expect(m.alto).toBeLessThanOrEqual(m.ventana);
+      expect(m.pie).toBeLessThanOrEqual(m.ventana);
+    }
+
+    test('en la lista de ECOE no hay scroll y el pie está visible', async ({ page }) => {
+      await irAInicio(page);
+      await sinScrollYPieVisible(page);
+    });
+
+    test.describe('sin sesión', () => {
+      test.use({ storageState: { cookies: [], origins: [] } });
+
+      test('en el login no hay scroll y el pie está visible', async ({ page }) => {
+        await page.goto('/login');
+        await expect(page.getByRole('textbox', { name: 'Correo electrónico' })).toBeVisible();
+        await sinScrollYPieVisible(page);
+      });
+    });
   });
 });

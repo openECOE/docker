@@ -25,20 +25,20 @@ const urlEvaluacion = (c: EcoeCompleta) => `/ecoe/${c.ecoe.id}/eval`;
 /** Pasa por el selector hasta la pantalla de evaluar (si no hay nada que elegir, el selector avanza solo). */
 async function abrirEvaluacion(page: Page, c: EcoeCompleta): Promise<void> {
   await page.goto(urlEvaluacion(c));
-  await page.getByRole('heading', { name: /^T1 - \d\d:\d\d/ }).click();
+  await page.getByTestId('eval-turno').filter({ hasText: /T1 - \d{1,2}:\d\d/ }).click();
   await expect(page).toHaveURL(new RegExp(`/eval/station/${c.estacionIds[0]}/shift/\\d+/round/${idDe(c.ronda)}/date/`));
   await expect(page.getByText('Pregunta única')).toBeVisible();
 }
 
-// Controles de la pantalla de evaluación (sin `data-testid`, ver SELECTORES-PENDIENTES.md): los grupos de botones
+// Controles de la pantalla de evaluación (las opciones se localizan por posición y texto; ver SELECTORES-PENDIENTES.md): los grupos de botones
 // salen en el orden de las preguntas (única, rango y cuadrícula) y los interruptores son los de la múltiple.
 const unica = (page: Page, opcion: string) => page.locator('nz-radio-group').nth(0).getByText(opcion, { exact: true });
 const rango = (page: Page, valor: number) => page.locator('nz-radio-group').nth(1).getByText(String(valor), { exact: true });
 // La cuadrícula no usa `nz-radio-group`: sus opciones son los últimos textos de la pantalla con ese nombre.
 const cuadricula = (page: Page, opcion: string) => page.getByText(opcion, { exact: true }).last();
 const multiple = (page: Page, opcion: string) => page.getByRole('button', { name: opcion, exact: true });
-const alumnoSiguiente = (page: Page) => page.locator('button:has(.anticon-right)').first();
-const alumnoAnterior = (page: Page) => page.locator('button:has(.anticon-left)');
+const alumnoSiguiente = (page: Page) => page.getByTestId('alumno-siguiente');
+const alumnoAnterior = (page: Page) => page.getByTestId('alumno-anterior');
 
 /** Respuestas de la estación 1: `{ <tipo>: { points, schema } }` del estudiante dado. */
 async function respuestas(api: ClienteApi, c: EcoeCompleta, estudiante: any) {
@@ -75,15 +75,15 @@ test.describe('evaluación · evaluador sin rol', () => {
 
     await page.goto(urlEvaluacion(c));
     // Paso 1: fecha (hoy y mañana). La estación ya sale elegida y es la única a la que tiene permiso.
-    await expect(page.getByRole('heading', { name: /^Hoy/ })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^(lun|mar|mié|jue|vie|sáb|dom),/ })).toBeVisible();
-    await page.getByRole('heading', { name: /^Hoy/ }).click();
+    await expect(page.getByTestId('eval-fecha').filter({ hasText: /Hoy/ })).toBeVisible();
+    await expect(page.getByTestId('eval-fecha').filter({ hasText: /(lun|mar|mié|jue|vie|sáb|dom),/ })).toBeVisible();
+    await page.getByTestId('eval-fecha').filter({ hasText: /Hoy/ }).click();
     // Paso 2: ronda (la estación se elige sola: es la única con permiso).
-    await page.getByRole('heading', { name: 'Ronda uno' }).click();
+    await page.getByTestId('eval-ronda').filter({ hasText: 'Ronda uno' }).click();
     await expect(page.getByText('Estación uno')).toBeVisible();
     await expect(page.getByText('Estación dos')).toHaveCount(0);
     // Paso 3: turno.
-    await page.getByRole('heading', { name: /^T1 - \d\d:\d\d/ }).click();
+    await page.getByTestId('eval-turno').filter({ hasText: /T1 - \d{1,2}:\d\d/ }).click();
 
     await expect(page).toHaveURL(new RegExp(`/eval/station/${c.estacionIds[0]}/shift/${idDe(c.turno)}/round/${idDe(c.ronda)}/date/\\d{4}-\\d\\d-\\d\\d$`));
     await expect(page.getByText('Pregunta única')).toBeVisible();
@@ -153,9 +153,9 @@ test.describe('evaluación · evaluador sin rol', () => {
     const c = await preparar(api, nombre, 'sinRol');
     await abrirEvaluacion(page, c);
 
-    const cuenta = page.getByText(/^\s*\d\d:\d\d Fase corta/).first();
+    const cuenta = page.getByTestId('evaluacion-cronometro').getByTestId('crono-cuenta-atras').first();
     await expect(cuenta).toBeVisible();
-    await expect(page.getByText('(Vuelta 1/2)').first()).toBeVisible();
+    await expect(page.getByTestId('crono-vuelta').first()).toBeVisible();
     const leer = async () => {
       const m = (await cuenta.innerText()).match(/(\d\d):(\d\d)/)!;
       return Number(m[1]) * 60 + Number(m[2]);
@@ -163,7 +163,7 @@ test.describe('evaluación · evaluador sin rol', () => {
     const antes = await leer();
     await expect.poll(leer, { timeout: 10_000 }).toBeLessThan(antes);
     // Y el evaluador no tiene los controles del administrador (no puede detener ni pausar la ronda).
-    await expect(page.getByText('Pausar todo')).toHaveCount(0);
+    await expect(page.getByTestId('crono-pausar-todo')).toHaveCount(0);
   });
 
   test('con los resultados ya generados, la evaluación sigue cargando y guardando', async ({ page, api, nombre }) => {
@@ -207,6 +207,6 @@ test.describe('evaluación · evaluador con rol `evaluator`', () => {
     await expect.poll(async () => (await respuestas(api, c, ana)).total).toBe(2);
     const a = (await respuestas(api, c, ana)).porTipo;
     expect([a.radio.points, a.grid.points]).toEqual([3, 4]);
-    await expect(page.getByText(/^\s*\d\d:\d\d Fase corta/).first()).toBeVisible();
+    await expect(page.getByTestId('evaluacion-cronometro').getByTestId('crono-cuenta-atras').first()).toBeVisible();
   });
 });

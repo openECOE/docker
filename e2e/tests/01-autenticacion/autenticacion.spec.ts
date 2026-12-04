@@ -59,7 +59,7 @@ test.describe('autenticación', () => {
     await entrar(page);
     if (visitandoAntes) {
       await page.getByTestId('menu-usuario').click();
-      await page.getByText('Ajustes', { exact: true }).click();
+      await page.getByTestId('menu-usuario-ajustes').click();
       await expect(page).toHaveURL(/\/control-panel\/personal-data$/);
       await page.getByText('Usuarios', { exact: true }).first().click();
       await expect(page).toHaveURL(/\/control-panel\/users$/);
@@ -68,7 +68,7 @@ test.describe('autenticación', () => {
       await page.waitForLoadState('networkidle');
     }
     await page.getByTestId('menu-usuario').click();
-    await page.getByText('Cerrar sesión', { exact: true }).click();
+    await page.getByTestId('menu-usuario-cerrar-sesion').click();
     await expect(page).toHaveURL(/\/login/);
   }
 

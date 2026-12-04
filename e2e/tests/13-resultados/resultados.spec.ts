@@ -15,9 +15,9 @@ async function conRespuestas(api: ClienteApi, nombre: (s: string) => string): Pr
   return c;
 }
 
-/** Filas con datos de una tabla de la pantalla (`nth` = orden de la tabla), como listas de celdas de texto. */
-async function filas(page: Page, nth: number): Promise<string[][]> {
-  const tabla: Locator = page.locator('nz-table').nth(nth);
+/** Filas con datos de una tabla de la pantalla (`data-testid` de la tabla), como listas de celdas de texto. */
+async function filas(page: Page, tabla_id: 'tabla-notas' | 'tabla-notas-area' | 'tabla-items'): Promise<string[][]> {
+  const tabla: Locator = page.getByTestId(tabla_id);
   await expect(tabla).toBeVisible();
   const celdas = await tabla.locator('tbody tr').evaluateAll((trs) =>
     trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent ?? '').trim())),
@@ -25,10 +25,9 @@ async function filas(page: Page, nth: number): Promise<string[][]> {
   return celdas.filter((f) => f.some((t) => t !== ''));
 }
 
-// Controles de la pantalla de resultados (sin `data-testid`, ver SELECTORES-PENDIENTES.md): hay dos grupos
-// «Generar» / «Descargar»: el primero es el de informes y el último, el de los datos de la ECOE.
-const generarDatos = (page: Page) => page.getByRole('button', { name: 'Generar', exact: true }).last();
-const descargarDatos = (page: Page) => page.getByRole('button', { name: 'Descargar', exact: true }).last();
+// Controles de la pantalla de resultados: informes y datos de la ECOE tienen cada uno su «Generar» y «Descargar».
+const generarDatos = (page: Page) => page.getByTestId('resultados-generar-datos');
+const descargarDatos = (page: Page) => page.getByTestId('resultados-descargar-datos');
 
 test.describe('resultados · ECOE con respuestas', () => {
   test('generar los datos desde la pantalla, esperar al trabajo y descargar el CSV', async ({ page, api, nombre }) => {
@@ -60,12 +59,12 @@ test.describe('resultados · ECOE con respuestas', () => {
   test('«Comprobar» lleva a las notas y a los ítems de evaluación', async ({ page, api, nombre }) => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results`);
-    await page.getByRole('button', { name: 'Comprobar' }).first().click();
+    await page.getByTestId('resultados-comprobar-notas').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${c.ecoe.id}/results/grades$`));
     await expect(page.getByText('Resultados de los 2 alumnos de esta ECOE')).toBeVisible();
 
     await page.goto(`/ecoe/${c.ecoe.id}/results`);
-    await page.getByRole('button', { name: 'Comprobar' }).last().click();
+    await page.getByTestId('resultados-comprobar-items').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${c.ecoe.id}/results/evaluation-items$`));
   });
 
@@ -73,7 +72,7 @@ test.describe('resultados · ECOE con respuestas', () => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
     // Id., apellidos, nombre, DNI, aciertos, puntos, nota absoluta, nota relativa (se reintenta hasta que cargan los datos).
-    await expect.poll(async () => (await filas(page, 0)).map((x) => x.slice(1))).toEqual([
+    await expect.poll(async () => (await filas(page, 'tabla-notas')).map((x) => x.slice(1))).toEqual([
       ['Alonso', 'Ana', '11000001A', '81.25%', '13 / 16', '8.13', '10.00'],
       ['Bravo', 'Beto', '11000002B', '12.50%', '2 / 16', '1.25', '1.54'],
     ]);
@@ -92,7 +91,7 @@ test.describe('resultados · ECOE con respuestas', () => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
     // Apellidos, nombre, id., DNI, total (acierto, orden, mediana, percentil) y área «Anamnesis» (lo mismo).
-    await expect.poll(async () => (await filas(page, 1)).map((x) => [x[0], x[1], ...x.slice(3)])).toEqual([
+    await expect.poll(async () => (await filas(page, 'tabla-notas-area')).map((x) => [x[0], x[1], ...x.slice(3)])).toEqual([
       ['Alonso', 'Ana', '11000001A', '81.25%', '1', '46.88%', '100', '81.25%', '1', '46.88%', '100'],
       ['Bravo', 'Beto', '11000002B', '12.5%', '2', '46.88%', '50', '12.5%', '2', '46.88%', '50'],
     ]);
@@ -102,7 +101,7 @@ test.describe('resultados · ECOE con respuestas', () => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results/evaluation-items`);
     // Estación, id. de pregunta, referencia, descripción y porcentaje: media de lo conseguido por los dos estudiantes.
-    await expect.poll(async () => (await filas(page, 0)).map((x) => [x[0], x[2], x[3], x[4]])).toEqual([
+    await expect.poll(async () => (await filas(page, 'tabla-items')).map((x) => [x[0], x[2], x[3], x[4]])).toEqual([
       ['Estación uno', 'U1', 'Pregunta única', '50 %'], // (3/3 + 0/3) / 2
       ['Estación uno', 'M1', 'Pregunta múltiple', '33.33 %'], // (2/3 + 0/3) / 2
       ['Estación uno', 'G1', 'Pregunta de rango', '60 %'], // (4/5 + 2/5) / 2
@@ -118,13 +117,13 @@ test.describe('resultados · ECOE sin respuestas', () => {
     await api.publicarEcoe(c.ecoe.id);
 
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
-    await expect.poll(async () => (await filas(page, 0)).map((x) => x.slice(1, 7))).toEqual([
+    await expect.poll(async () => (await filas(page, 'tabla-notas')).map((x) => x.slice(1, 7))).toEqual([
       ['Alonso', 'Ana', '11000001A', '0.00%', '0 / 16', '0.00'],
       ['Bravo', 'Beto', '11000002B', '0.00%', '0 / 16', '0.00'],
     ]);
 
     await page.goto(`/ecoe/${c.ecoe.id}/results/evaluation-items`);
-    await expect.poll(async () => (await filas(page, 0)).map((x) => x[4])).toEqual(['0 %', '0 %', '0 %', '0 %', '0 %']);
+    await expect.poll(async () => (await filas(page, 'tabla-items')).map((x) => x[4])).toEqual(['0 %', '0 %', '0 %', '0 %', '0 %']);
   });
 
   test('sin estudiantes ni respuestas: las pantallas dicen «No hay datos»', async ({ page, api, nombre }) => {
@@ -134,8 +133,8 @@ test.describe('resultados · ECOE sin respuestas', () => {
     await page.goto(`/ecoe/${ecoe.id}/results`);
     await expect(page.getByText('Resultados de los 0 alumnos de esta ECOE')).toBeVisible();
     // Con 0 estudiantes no hay nada que comprobar.
-    await expect(page.getByRole('button', { name: 'Comprobar' }).first()).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Comprobar' }).last()).toBeDisabled();
+    await expect(page.getByTestId('resultados-comprobar-notas')).toBeDisabled();
+    await expect(page.getByTestId('resultados-comprobar-items')).toBeDisabled();
 
     await page.goto(`/ecoe/${ecoe.id}/results/grades`);
     await expect(page.getByText('Resultados de los 0 alumnos de esta ECOE')).toBeVisible();

@@ -69,11 +69,31 @@ test.describe('ECOE · ciclo de vida', () => {
     await tarjetaEcoe(page, n).getByTestId('ecoe-abrir').click();
     await expect(page).toHaveURL(new RegExp(`/ecoe/${ecoe.id}/admin$`));
     await page.getByTestId('ecoe-renombrar').click();
-    // El cajón de renombrar de la información de la ECOE no lleva `data-testid`.
-    await cajonAbierto(page).getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
+    const cajon = page.getByTestId('ecoe-cajon-renombrar');
+    await cajon.getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
     await cajonAbierto(page).getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByTestId('ecoe-titulo')).toContainText(nuevo);
+    await expect.poll(() => api.ecoePorNombre(nuevo).then((e) => e?.id)).toBe(ecoe.id);
+    expect(await api.ecoePorNombre(n)).toBeUndefined();
+  });
+
+  test('renombrar desde la tarjeta de la lista: el cajón se cierra y la tarjeta y la API tienen el nombre nuevo', async ({ page, api, nombre }) => {
+    const n = nombre('ecoe');
+    const nuevo = `${n}-renombrada`;
+    const ecoe = await api.crearEcoe(n);
+    api.limpiarEcoe(nuevo);
+
+    await irAInicio(page);
+    await tarjetaEcoe(page, n).getByTestId('ecoe-editar').click();
+    const cajon = page.getByTestId('ecoe-cajon-editar');
+    await expect(cajon).toBeVisible();
+    await cajon.getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(nuevo);
+    await cajon.getByRole('button', { name: 'Aceptar' }).click();
+
+    await expect(cajonAbierto(page)).toHaveCount(0);
+    await expect(tarjetaEcoe(page, nuevo)).toBeVisible();
+    await expect(tarjetaEcoe(page, n)).toHaveCount(0);
     await expect.poll(() => api.ecoePorNombre(nuevo).then((e) => e?.id)).toBe(ecoe.id);
     expect(await api.ecoePorNombre(n)).toBeUndefined();
   });

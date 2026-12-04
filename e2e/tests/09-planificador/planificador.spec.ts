@@ -9,8 +9,8 @@ import type { Page } from '@playwright/test';
 
 const modal = (page: Page) => page.locator('.ant-modal');
 /** Aviso fijo de la tabla «Quedan N estudiantes sin asignar» (el mismo texto sale también como mensaje emergente). */
-const avisoSinAsignar = (page: Page, n: number) => page.getByRole('heading', { name: `Quedan ${n} estudiantes sin asignar` });
-const celdaPlanificador = (page: Page) => page.locator('app-planner-selector');
+const avisoSinAsignar = (page: Page, n: number) => page.getByTestId('planificador-sin-asignar').filter({ hasText: `Quedan ${n} estudiantes sin asignar` });
+const celdaPlanificador = (page: Page) => page.getByTestId(/^planificador-celda-/);
 
 interface Datos {
   estaciones: number;
@@ -87,9 +87,8 @@ function comprobarOrden(asig: Asignacion[], esperado: Asignacion[], capacidad: n
 
 async function autoasignar(page: Page, opcion: string): Promise<void> {
   await page.getByRole('button', { name: 'Autoasignación de Estudiantes' }).click();
-  // Desplegable de criterio: overlay sin `data-testid` (ver SELECTORES-PENDIENTES.md).
-  await modal(page).locator('nz-select').click();
-  await page.locator('.ant-select-item-option').filter({ hasText: opcion }).click();
+  await page.getByTestId('autoasignacion-criterio').click();
+  await page.locator('[data-testid^="autoasignacion-criterio-"]').filter({ hasText: opcion }).click();
   await modal(page).getByRole('button', { name: 'Aceptar' }).click();
 }
 
@@ -99,11 +98,11 @@ async function elegirFechaHora(page: Page, dia: string, hora: string, minutos: s
   const panel = page.locator('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)');
   // El calendario se cierra solo si se abre mientras termina la animación del modal: se reintenta hasta verlo estable.
   await expect(async () => {
-    await m.getByPlaceholder('Seleccionar fecha...').click();
+    await m.getByTestId('turno-fecha').click();
     await expect(panel.locator('.ant-picker-cell-in-view').getByText(dia, { exact: true })).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
   await panel.locator('.ant-picker-cell-in-view').getByText(dia, { exact: true }).click();
-  await m.getByPlaceholder('Elegir hora...').click();
+  await m.getByTestId('turno-hora').click();
   await panel.locator('.ant-picker-time-panel-column').nth(0).getByText(hora, { exact: true }).click();
   await panel.locator('.ant-picker-time-panel-column').nth(1).getByText(minutos, { exact: true }).click();
   await panel.getByRole('button', { name: 'Aceptar' }).click();
@@ -180,7 +179,7 @@ test.describe('planificador · autoasignación', () => {
       await autoasignar(page, c.opcion);
 
       // Pantalla: ya no quedan estudiantes sin asignar.
-      await expect(page.getByRole('heading', { name: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
+      await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
       await expect.poll(async () => (await asignaciones(api, ecoe)).filter((a) => a.planner).length).toBe(24);
       const asig = await asignaciones(api, ecoe);
       comprobarOrden(asig, [...asig].sort(c.orden), 4);
@@ -199,7 +198,7 @@ test.describe('planificador · autoasignación', () => {
 
     await autoasignar(page, 'Aleatorio');
 
-    await expect(page.getByRole('heading', { name: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
+    await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
     await expect.poll(async () => (await asignaciones(api, ecoe)).filter((a) => a.planner).length).toBe(24);
     const asig = await asignaciones(api, ecoe);
     // Cada planificador tiene ≤ 4 y sus órdenes son 1…n, sin huecos ni repetidos.
@@ -233,7 +232,7 @@ test.describe('planificador · autoasignación', () => {
 
     await autoasignar(page, 'Apellidos y nombre (A-Z)');
 
-    await expect(page.getByRole('heading', { name: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0, { timeout: 60_000 });
     await expect.poll(async () => (await asignaciones(api, ecoe)).filter((a) => a.planner).length, { timeout: 60_000 }).toBe(130);
     const asig = await asignaciones(api, ecoe);
     comprobarOrden(asig, [...asig].sort((a, b) => a.surnames.localeCompare(b.surnames)), 13);
@@ -293,8 +292,7 @@ test.describe('planificador · selector de estudiantes', () => {
     await expect(celdaPlanificador(page).first()).toContainText(/0\s*\/\s*3/);
 
     await celdaPlanificador(page).first().getByTestId('fila-editar').click();
-    // El selector es un `nz-select` múltiple en un modal (overlay sin `data-testid`).
-    await modal(page).locator('nz-select').click();
+    await page.getByTestId('selector-estudiantes').click();
     await page.locator('.ant-select-item-option').filter({ hasText: 'Zamora' }).click();
     await page.locator('.ant-select-item-option').filter({ hasText: 'Alonso' }).click();
     await page.keyboard.press('Escape');
@@ -309,7 +307,7 @@ test.describe('planificador · selector de estudiantes', () => {
     expect(asig.find((a) => a.dni === '10000003C')!.planner).toBeNull();
 
     // Quitar a uno con su botón «Eliminar».
-    await modal(page).locator('nz-list-item, .ant-list-item').filter({ hasText: 'Zamora' }).getByRole('button', { name: 'Eliminar' }).click();
+    await page.getByTestId('selector-quitar-30000001A').click();
     await expect(modal(page)).not.toContainText('Zamora, Ana');
     await modal(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(celdaPlanificador(page).first()).toContainText(/1\s*\/\s*3/);
@@ -326,7 +324,7 @@ test.describe('planificador · Excel', () => {
   async function exportar(page: Page, destino: string): Promise<void> {
     const [descarga] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Exportar' }).click(),
+      page.getByTestId('planificador-exportar').click(),
     ]);
     await descarga.saveAs(destino);
   }
@@ -372,10 +370,10 @@ test.describe('planificador · Excel', () => {
     for (const e of estudiantes) await api.asignarEstudiante(e, null, null);
     expect((await asignaciones(api, ecoe)).every((a) => a.planner === null)).toBe(true);
     await page.reload();
-    await page.locator('input[type=file][accept*="spreadsheetml"]').setInputFiles(fichero);
+    await page.getByTestId('planificador-importar-fichero').setInputFiles(fichero);
 
     await expect.poll(() => instantanea(api, ecoe)).toEqual(antes);
-    await expect(page.getByRole('heading', { name: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
+    await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
   });
 
   test('importar un Excel con un DNI y un turno inexistentes da errores por fila y no cambia nada', async ({
@@ -404,10 +402,10 @@ test.describe('planificador · Excel', () => {
     await libro.xlsx.writeFile(malo);
     expect(fs.statSync(malo).size).toBeGreaterThan(0);
 
-    await page.locator('input[type=file][accept*="spreadsheetml"]').setInputFiles(malo);
+    await page.getByTestId('planificador-importar-fichero').setInputFiles(malo);
 
-    // Panel de errores (cajón sin `data-testid`): un mensaje por fila errónea y nada importado.
-    const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores' });
+    // Panel de errores: un mensaje por fila errónea y nada importado.
+    const errores = page.getByTestId('planificador-errores-importacion');
     await expect(errores).toContainText('no se ha importado nada');
     await expect(errores.getByText('Fila 2')).toBeVisible();
     await expect(errores).toContainText("El DNI 'NO-EXISTE-99Z' no existe en esta ECOE");

@@ -107,11 +107,9 @@ test.describe('estaciones', () => {
     await botonAnadir(page).click();
     const c = cajon(page);
     await c.getByPlaceholder(PLACEHOLDER_NOMBRE).fill('Hija');
-    // El desplegable (`nz-select`) no tiene `data-testid`; el marcador lo tapa el input interno, así que se pulsa el propio select.
-    await c.locator('nz-select').click();
-    // Las opciones del desplegable son un overlay sin `data-testid`: se usa el texto.
+    await c.getByTestId('estacion-padre').click();
     await expect(page.getByText('Estación no encontrada')).toHaveCount(0);
-    await page.locator('.ant-select-dropdown').getByText('Madre', { exact: true }).click();
+    await page.getByTestId('estacion-padre-opcion').getByText('Madre', { exact: true }).click();
     await c.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(fila(page, 'Hija')).toContainText('Madre');

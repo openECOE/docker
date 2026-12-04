@@ -52,8 +52,7 @@ interface DatosPregunta {
 
 /** Elige una opción de un `nz-select` abierto (las opciones no tienen rol accesible). */
 async function elegirOpcion(page: Page, texto: string): Promise<void> {
-  // SELECTORES-PENDIENTES: las opciones de nz-select son <nz-option-item> sin rol «option» ni `data-testid`.
-  await page.locator('.ant-select-dropdown').getByText(texto, { exact: true }).click();
+  await page.locator('[data-testid=pregunta-area-opcion], [data-testid=pregunta-tipo-opcion]').getByText(texto, { exact: true }).click();
 }
 
 /** Rellena el formulario de pregunta del cajón abierto (el primero, o el último si `ultima`). */

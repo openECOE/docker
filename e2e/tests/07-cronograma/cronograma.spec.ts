@@ -24,8 +24,7 @@ test.describe('cronograma', () => {
 
     // Pantalla: el nombre y la duración, y los dos eventos por defecto.
     await expect(page.getByRole('tab', { name: 'Fase uno' })).toBeVisible();
-    // La duración es un `nz-statistic` sin `data-testid` (ver SELECTORES-PENDIENTES.md).
-    await expect(page.locator('.ant-statistic').filter({ hasText: 'Duración' })).toContainText('02:30');
+    await expect(page.getByTestId('fase-duracion')).toContainText('02:30');
     await expect(page.getByRole('row', { name: /00:00.*Iniciar/ })).toBeVisible();
     await expect(page.getByRole('row', { name: /02:30.*Fin/ })).toBeVisible();
     // API.
@@ -65,21 +64,22 @@ test.describe('cronograma', () => {
     await page.goto(`/ecoe/${ecoe.id}/admin/schedule`);
 
     // La fase activa es la primera: se baja con la flecha «abajo».
-    await page.locator('button:has(.anticon-caret-down)').first().click();
+    await page.getByTestId('fase-bajar').first().click();
 
     await expect.poll(async () => (await api.leerRecurso(primera.$uri)).order).toBe(1);
     await expect.poll(async () => (await api.leerRecurso(segunda.$uri)).order).toBe(0);
     await expect.poll(async () => (await fasesApi(api, ecoe.id)).map((f: any) => f.name)).toEqual(['Segunda', 'Primera']);
   });
 
-  // Fallo de la aplicación: las flechas guardan el nuevo `order` (PATCH 200 a las dos fases), pero las pestañas
-  // siguen en el orden anterior, también tras recargar: la pantalla no ordena por `order`.
-  test.fixme('reordenar fases: las pestañas muestran el nuevo orden', async ({ page, api, nombre }) => {
+  test('reordenar fases: las pestañas muestran el nuevo orden', async ({ page, api, nombre }) => {
     const ecoe = await api.crearEcoe(nombre('cronograma'));
     await api.crearFase(ecoe, 'Primera', 0, 60);
     await api.crearFase(ecoe, 'Segunda', 1, 60);
     await page.goto(`/ecoe/${ecoe.id}/admin/schedule`);
-    await page.locator('button:has(.anticon-caret-down)').first().click();
+    const guardados = Promise.all([1, 2].map(() => page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())));
+    await page.getByTestId('fase-bajar').first().click();
+    await guardados;
+    await expect(page.getByRole('tab').first()).toHaveText('Segunda');
     await page.reload();
     await expect(page.getByRole('tab').first()).toHaveText('Segunda');
     await expect(page.getByRole('tab').last()).toHaveText('Primera');
@@ -109,9 +109,8 @@ test.describe('cronograma', () => {
     const m = modal(page);
     await m.getByPlaceholder('minutos').fill('1');
     await m.getByPlaceholder('Introduzca el texto...').fill('Aviso');
-    // Desplegable de sonidos: overlay sin `data-testid` (ver SELECTORES-PENDIENTES.md).
-    await m.locator('nz-select').first().click();
-    await page.locator('.ant-select-dropdown').getByText('Alarma', { exact: true }).click();
+    await m.getByTestId('evento-sonido').click();
+    await page.getByTestId('evento-sonido-opcion').getByText('Alarma', { exact: true }).click();
     await m.getByRole('button', { name: 'Guardar' }).click();
 
     const filaEvento = page.getByRole('row', { name: /01:00.*Aviso/ });
@@ -142,8 +141,7 @@ test.describe('cronograma', () => {
 
     // Editar el texto del segundo evento.
     await page.getByRole('row', { name: /01:30.*Segundo/ }).getByTestId('fila-editar').click();
-    // El campo de texto de la fila en edición no tiene placeholder ni `data-testid`: es el último cuadro de texto.
-    await page.locator('tbody tr').filter({ has: page.getByTestId('fila-guardar') }).getByRole('textbox').last().fill('Segundo editado');
+    await page.getByTestId('evento-texto').fill('Segundo editado');
     await page.getByTestId('fila-guardar').click();
     await expect(page.getByRole('row', { name: /Segundo editado/ })).toBeVisible();
     await expect.poll(textos).toContain('Segundo editado');
