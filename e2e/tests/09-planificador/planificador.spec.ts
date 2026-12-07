@@ -1,6 +1,7 @@
 import fs from 'fs';
 import ExcelJS from 'exceljs';
 import { test, expect } from '../../fixtures';
+import { subirFichero } from '../../fixtures/pantalla';
 import type { ClienteApi, Ecoe } from '../../fixtures/api';
 import type { Page } from '@playwright/test';
 
@@ -370,7 +371,9 @@ test.describe('planificador · Excel', () => {
     for (const e of estudiantes) await api.asignarEstudiante(e, null, null);
     expect((await asignaciones(api, ecoe)).every((a) => a.planner === null)).toBe(true);
     await page.reload();
-    await page.getByTestId('planificador-importar-fichero').setInputFiles(fichero);
+    // La pantalla ya cargó sus datos: todos los estudiantes figuran sin asignar.
+    await expect(avisoSinAsignar(page, estudiantes.length)).toBeVisible();
+    await subirFichero(page, page.getByTestId('planificador-importar-fichero'), fichero);
 
     await expect.poll(() => instantanea(api, ecoe)).toEqual(antes);
     await expect(page.getByTestId('planificador-sin-asignar').filter({ hasText: /Quedan \d+ estudiantes? sin asignar/ })).toHaveCount(0);
@@ -402,7 +405,7 @@ test.describe('planificador · Excel', () => {
     await libro.xlsx.writeFile(malo);
     expect(fs.statSync(malo).size).toBeGreaterThan(0);
 
-    await page.getByTestId('planificador-importar-fichero').setInputFiles(malo);
+    await subirFichero(page, page.getByTestId('planificador-importar-fichero'), malo);
 
     // Panel de errores: un mensaje por fila errónea y nada importado.
     const errores = page.getByTestId('planificador-errores-importacion');

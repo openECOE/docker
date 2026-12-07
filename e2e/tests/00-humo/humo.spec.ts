@@ -12,9 +12,11 @@ test.describe('humo', () => {
     await expect(page.getByText('Lista', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mostrar ECOES Archivadas' })).toBeVisible();
 
-    // La lista de la pantalla coincide con la de la API.
-    const enApi = (await api.listarEcoes()).length;
-    await expect(page.getByTestId('ecoe-abrir')).toHaveCount(enApi);
+    // La portada (sin paginador) muestra las ECOE activas de la organización del usuario, no las de todas las que puede leer.
+    const enApi = await api.listarEcoesDeMiOrganizacion();
+    await expect(page.getByTestId('ecoe-abrir')).toHaveCount(enApi.length);
+    const nombres = await page.getByTestId('ecoe-tarjeta').evaluateAll((t) => t.map((x) => x.getAttribute('data-ecoe-nombre')));
+    expect(nombres.sort()).toEqual(enApi.map((e) => e.name).sort());
   });
 
   test('el pie muestra WebUI y API y coincide con /backend/status/version y assets/version.json', async ({

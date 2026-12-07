@@ -76,3 +76,55 @@ export async function iniciarSesion(page: Page, email: string, password: string)
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
+
+/**
+ * Fila de una tabla de ant-design paginada que contiene un texto (p. ej. el correo de un usuario recién creado).
+ * La tabla de usuarios muestra 20 por página y, en un entorno con datos, el elemento nuevo puede no estar en la primera:
+ * se recorren las páginas con «Página siguiente», volviendo a empezar por la primera hasta agotar el tiempo
+ * (la lista puede tardar en refrescarse tras crear el elemento). Devuelve el localizador de la fila, válido mientras
+ * la pantalla siga en esa página. Falla con un mensaje claro si no la encuentra en ninguna página.
+ */
+export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 15_000): Promise<Locator> {
+  const fila = page.getByRole('row').filter({ hasText: texto });
+  const activa = page.locator('.ant-pagination-item-active').first();
+  const siguiente = page.locator('li.ant-pagination-next').first();
+  const primera = page.locator('li.ant-pagination-item-1').first();
+  const limite = Date.now() + timeout;
+  let paginasRecorridas = 0;
+
+  // En ng-zorro, «siguiente» en la última página lleva la clase `ant-pagination-disabled` (y su botón, `disabled`).
+  const hayMas = async () =>
+    (await siguiente.count()) > 0 &&
+    !((await siguiente.getAttribute('class')) ?? '').includes('ant-pagination-disabled') &&
+    !(await siguiente.locator('button').first().isDisabled({ timeout: 1000 }).catch(() => false));
+
+  while (Date.now() < limite) {
+    paginasRecorridas = 1;
+    // Cada barrido empieza por la primera página (sin paginador, la tabla es una sola página).
+    if ((await primera.count()) > 0 && !((await primera.getAttribute('class')) ?? '').includes('ant-pagination-item-active')) {
+      await primera.click();
+      await expect(primera).toHaveClass(/ant-pagination-item-active/);
+    }
+    while (Date.now() < limite) {
+      if ((await fila.count()) > 0) return fila;
+      if (!(await hayMas())) break;
+      const antes = await activa.getAttribute('title');
+      await siguiente.click();
+      await expect(activa).not.toHaveAttribute('title', antes ?? '');
+      paginasRecorridas++;
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`No se encontró ninguna fila con «${String(texto)}» en la tabla (se recorrieron ${paginasRecorridas} página(s)).`);
+}
+
+/**
+ * Sube un fichero a un `input[type=file]` de la WebUI. Se espera antes a que la pantalla haya terminado de cargar
+ * (sin peticiones pendientes): si el fichero llega antes de que el componente Angular esté montado, la WebUI lo
+ * ignora y no envía ninguna petición (ocurre con la latencia de UAT).
+ */
+export async function subirFichero(page: Page, input: Locator, fichero: string): Promise<void> {
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await expect(input).toBeAttached();
+  await input.setInputFiles(fichero);
+}

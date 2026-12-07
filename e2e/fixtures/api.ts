@@ -82,6 +82,18 @@ export class ClienteApi {
     return (await this.ok(await this.ctx.get(`${RAIZ}/users/me`), 'Leer el usuario actual')).json();
   }
 
+  /** ¿El usuario de la sesión es superadministrador? (campo `is_superadmin` o rol `superadmin` de `users/me`). */
+  async esSuperadmin(): Promise<boolean> {
+    const yo = await this.usuarioActual();
+    if (yo.is_superadmin === true) return true;
+    return (await this.rolesDe(yo.$uri)).includes('superadmin');
+  }
+
+  /** Nombre de la organización activa del usuario de la sesión. */
+  async nombreOrganizacionActual(): Promise<string> {
+    return (await this.leerRecurso(await this.organizacionActual())).name;
+  }
+
   /** Organización activa del usuario de la sesión (cambiarla desde la pantalla la modifica en el servidor). */
   async organizacionActual(): Promise<string> {
     return (await this.usuarioActual()).organization.$ref;
@@ -120,6 +132,13 @@ export class ClienteApi {
 
   async listarEcoes(): Promise<Ecoe[]> {
     return (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).map(aEcoe);
+  }
+
+  /** ECOE activas (no archivadas) de la organización activa del usuario de la sesión: las que muestra la portada. */
+  async listarEcoesDeMiOrganizacion(): Promise<Ecoe[]> {
+    const org = await this.organizacionActual();
+    const todas = await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE');
+    return todas.filter((e) => e.organization?.$ref === org).map(aEcoe);
   }
 
   async listarArchivadas(): Promise<Ecoe[]> {

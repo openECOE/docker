@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
 import type { ClienteApi, Ecoe } from '../../fixtures/api';
-import { borrarFila, csv, fila } from '../../fixtures/pantalla';
+import { borrarFila, csv, fila, subirFichero } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 10 · evaluadores. Un evaluador es un usuario de la organización con permiso `evaluate` sobre estaciones.
@@ -24,7 +24,12 @@ async function ecoeConEstaciones(api: ClienteApi, nombre: (s: string) => string,
 /** Elige opciones en un selector del modal: `evaluador-correo` (0) o `evaluador-estaciones` (1). */
 async function elegir(page: Page, indiceSelect: number, textos: string[], multiple = false): Promise<void> {
   await page.getByTestId(indiceSelect === 0 ? 'evaluador-correo' : 'evaluador-estaciones').click();
-  for (const t of textos) await page.getByTestId(`evaluador-opcion-${t}`).click();
+  for (const t of textos) {
+    // El selector de correos lista a todos los usuarios de la organización con scroll virtual: la opción solo
+    // se pinta si está a la vista, así que se filtra escribiendo en su buscador.
+    if (indiceSelect === 0) await page.keyboard.type(t);
+    await page.getByTestId(`evaluador-opcion-${t}`).click();
+  }
   // En el selector múltiple el desplegable sigue abierto; en el simple se cierra solo (y un Escape cerraría el modal).
   if (multiple) await page.keyboard.press('Escape');
 }
@@ -98,7 +103,7 @@ test.describe('evaluadores', () => {
   /** Importa un CSV `email;station` desde el modal «Importar» (las estaciones se indican por nombre). */
   async function importar(page: Page, fichero: string): Promise<void> {
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
   }
 
   test('importar evaluadores desde CSV con el formato de la plantilla: asigna sus estaciones', async ({

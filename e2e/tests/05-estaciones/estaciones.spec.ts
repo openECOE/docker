@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
-import { botonAnadir, borrarFila, cajon, csv, fila } from '../../fixtures/pantalla';
+import { botonAnadir, borrarFila, cajon, csv, fila, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 05 · estaciones.
 
@@ -83,7 +83,7 @@ test.describe('estaciones', () => {
     );
     await page.goto(`/ecoe/${ecoe.id}/admin/stations`);
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 
     for (const n of ['Madre', 'Hija', 'Suelta']) {
       await expect(page.getByRole('cell', { name: n, exact: true }).first()).toBeVisible();
