@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
-import { csv, tarjetaEcoe } from '../../fixtures/pantalla';
+import { csv, filaEnTabla, tarjetaEcoe, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 02 · panel de control: datos personales, usuarios, organizaciones y cambio de organización.
 // Se ejecuta con el superadministrador (sesión guardada), salvo el cambio de contraseña, que usa
@@ -80,9 +80,10 @@ test.describe('panel de control · usuarios', () => {
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
 
-    const fila = page.getByRole('row').filter({ hasText: email });
+    const fila = await filaEnTabla(page, email);
     await expect(fila).toContainText('evaluator');
-    await expect(fila).toContainText('Automáticas');
+    // La lista se recarga tras guardar y la fila puede cambiar de página: se vuelve a localizar.
+    await expect(await filaEnTabla(page, email)).toContainText('Automáticas');
     await expect.poll(() => api.credencialesValidas(email, CLAVE)).toBe(true);
     const [u] = (await api.listarRecurso('users')).filter((x) => x.email === email);
     await expect.poll(() => api.rolesDe(u.$uri)).toEqual(['evaluator']);
@@ -92,7 +93,7 @@ test.describe('panel de control · usuarios', () => {
     const email = `${nombre('panel').toLowerCase()}@openecoe.test`;
     const u = await api.crearUsuario(email, CLAVE, undefined, ['evaluator']);
     await page.goto('/control-panel/users');
-    const fila = page.getByRole('row').filter({ hasText: email });
+    const fila = await filaEnTabla(page, email);
     await fila.getByTestId('fila-editar').click();
     const d = page.getByRole('dialog');
     await expect(d.getByText('Editar usuario')).toBeVisible();
@@ -102,8 +103,9 @@ test.describe('panel de control · usuarios', () => {
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
 
-    await expect(fila).toContainText('user');
-    await expect(fila).not.toContainText('evaluator');
+    // La lista se recarga tras guardar y la fila puede cambiar de página: se vuelve a localizar.
+    await expect(await filaEnTabla(page, email)).toContainText('user');
+    await expect(await filaEnTabla(page, email)).not.toContainText('evaluator');
     await expect.poll(() => api.rolesDe(u.$uri)).toEqual(['user']);
   });
 
@@ -123,10 +125,10 @@ test.describe('panel de control · usuarios', () => {
     );
     await page.goto('/control-panel/users');
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 
-    await expect(page.getByRole('row').filter({ hasText: emails[0] })).toContainText('evaluator');
-    await expect(page.getByRole('row').filter({ hasText: emails[1] })).toContainText('administrator');
+    await expect(await filaEnTabla(page, emails[0])).toContainText('evaluator');
+    await expect(await filaEnTabla(page, emails[1])).toContainText('administrator');
     await expect.poll(() => api.credencialesValidas(emails[0], CLAVE)).toBe(true);
     await expect.poll(() => api.credencialesValidas(emails[1], CLAVE)).toBe(true);
   });
@@ -135,7 +137,7 @@ test.describe('panel de control · usuarios', () => {
     const email = `${nombre('panel').toLowerCase()}@openecoe.test`;
     await api.crearUsuario(email, CLAVE);
     await page.goto('/control-panel/users');
-    const fila = page.getByRole('row').filter({ hasText: email });
+    const fila = await filaEnTabla(page, email);
     await fila.getByRole('checkbox').check();
     await page.getByTestId('usuarios-borrar-seleccion').click();
     await expect(page.getByText('Por favor confirme que desea eliminar a los usuarios seleccionados')).toBeVisible();
@@ -147,6 +149,12 @@ test.describe('panel de control · usuarios', () => {
 });
 
 test.describe('panel de control · organizaciones', () => {
+  // Gestionar organizaciones es cosa del superadministrador: con un administrador de organización
+  // `POST /organizations` da 403 y no hay botón «Añadir».
+  test.beforeEach(async ({ api }) => {
+    test.skip(!(await api.esSuperadmin()), 'solo el superadministrador gestiona organizaciones');
+  });
+
   test('crear una organización (superadministrador)', async ({ page, api, nombre }) => {
     const n = nombre('panel');
     await page.goto('/control-panel/organizations');

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
-import { borrarFila, cajon, csv, fila } from '../../fixtures/pantalla';
+import { borrarFila, cajon, csv, fila, subirFichero } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 08 · estudiantes. Cada test crea su ECOE por la API; los estudiantes quedan con ella al archivarla.
@@ -17,7 +17,7 @@ const estudiantesApi = async (api: any, ecoeId: number) =>
 /** Importa un CSV desde el modal «Importar». */
 async function importarCsv(page: Page, fichero: string): Promise<void> {
   await page.getByRole('button', { name: 'Importar', exact: true }).click();
-  await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+  await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 }
 
 test.describe('estudiantes', () => {
@@ -154,7 +154,9 @@ test.describe('estudiantes', () => {
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('INVALID_ITEM');
     await expect(errores).toContainText('81000002B');
-    await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
+    // Cada error es un `nz-alert` (`.ant-alert`): exactamente uno, con su código.
+    await expect(errores.locator('.ant-alert')).toHaveCount(1);
+    await expect(errores.locator('.ant-alert')).toContainText('INVALID_ITEM');
     await errores.locator('.ant-drawer-close').click();
     await expect(fila(page, '81000001A')).toContainText('Dani');
     await expect(fila(page, '81000003C')).toContainText('Eva');
@@ -185,7 +187,9 @@ test.describe('estudiantes', () => {
     await importarCsv(page, fichero);
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('82000002B');
-    await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
+    // Cada error es un `nz-alert` (`.ant-alert`): exactamente uno, con su código.
+    await expect(errores.locator('.ant-alert')).toHaveCount(1);
+    await expect(errores.locator('.ant-alert')).toContainText('INVALID_ITEM');
     await errores.locator('.ant-drawer-close').click();
     await expect(fila(page, '82000001A')).toContainText('Dani');
     await expect(fila(page, '82000003C')).toContainText('Eva');
