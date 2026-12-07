@@ -24,7 +24,12 @@ async function ecoeConEstaciones(api: ClienteApi, nombre: (s: string) => string,
 /** Elige opciones en un selector del modal: `evaluador-correo` (0) o `evaluador-estaciones` (1). */
 async function elegir(page: Page, indiceSelect: number, textos: string[], multiple = false): Promise<void> {
   await page.getByTestId(indiceSelect === 0 ? 'evaluador-correo' : 'evaluador-estaciones').click();
-  for (const t of textos) await page.getByTestId(`evaluador-opcion-${t}`).click();
+  for (const t of textos) {
+    // El selector de correos lista a todos los usuarios de la organización con scroll virtual: la opción solo
+    // se pinta si está a la vista, así que se filtra escribiendo en su buscador.
+    if (indiceSelect === 0) await page.keyboard.type(t);
+    await page.getByTestId(`evaluador-opcion-${t}`).click();
+  }
   // En el selector múltiple el desplegable sigue abierto; en el simple se cierra solo (y un Escape cerraría el modal).
   if (multiple) await page.keyboard.press('Escape');
 }

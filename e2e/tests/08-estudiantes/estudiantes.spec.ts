@@ -154,7 +154,9 @@ test.describe('estudiantes', () => {
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('INVALID_ITEM');
     await expect(errores).toContainText('81000002B');
-    await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
+    // Cada error es un `nz-alert` (`.ant-alert`): exactamente uno, con su código.
+    await expect(errores.locator('.ant-alert')).toHaveCount(1);
+    await expect(errores.locator('.ant-alert')).toContainText('INVALID_ITEM');
     await errores.locator('.ant-drawer-close').click();
     await expect(fila(page, '81000001A')).toContainText('Dani');
     await expect(fila(page, '81000003C')).toContainText('Eva');
@@ -185,7 +187,9 @@ test.describe('estudiantes', () => {
     await importarCsv(page, fichero);
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('82000002B');
-    await expect(errores.getByText('INVALID_ITEM')).toHaveCount(1);
+    // Cada error es un `nz-alert` (`.ant-alert`): exactamente uno, con su código.
+    await expect(errores.locator('.ant-alert')).toHaveCount(1);
+    await expect(errores.locator('.ant-alert')).toContainText('INVALID_ITEM');
     await errores.locator('.ant-drawer-close').click();
     await expect(fila(page, '82000001A')).toContainText('Dani');
     await expect(fila(page, '82000003C')).toContainText('Eva');

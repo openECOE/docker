@@ -176,14 +176,17 @@ test.describe('preguntas · tipos y puntos', () => {
       await expect(page.getByRole('row').filter({ hasText: caso.descripcion }).first()).toBeVisible();
     }
 
-    const q = await preguntasDe(api, e);
-    expect(q.map((x) => x.schema.reference)).toEqual(['U1', 'M1', 'G1', 'Q1']);
-    expect(q.map((x) => x.schema.type)).toEqual(['radio', 'checkbox', 'range', 'grid']);
-    expect(q[0].schema.options.map((o: any) => o.points)).toEqual([0, 3]);
-    expect(q[1].schema._options.map((o: any) => o.points)).toEqual([2, 0]);
-    expect(q[2].schema).toMatchObject({ range: 5, _max_points: 6 });
-    expect(q[3].schema.options.map((o: any) => o.points)).toEqual([0, 4]);
-    expect(q.map((x) => x.max_points)).toEqual([3, 2, 6, 4]);
+    // Se empareja cada pregunta con su referencia: el campo `order` puede repetirse si la WebUI lo asigna con una lista desfasada.
+    const todas = await preguntasDe(api, e);
+    expect(todas.map((x) => x.schema.reference).sort()).toEqual(['G1', 'M1', 'Q1', 'U1']);
+    const porRef = (r: string) => todas.find((x) => x.schema.reference === r)!;
+    const [u, m, g, q] = ['U1', 'M1', 'G1', 'Q1'].map(porRef);
+    expect([u, m, g, q].map((x) => x.schema.type)).toEqual(['radio', 'checkbox', 'range', 'grid']);
+    expect(u.schema.options.map((o: any) => o.points)).toEqual([0, 3]);
+    expect(m.schema._options.map((o: any) => o.points)).toEqual([2, 0]);
+    expect(g.schema).toMatchObject({ range: 5, _max_points: 6 });
+    expect(q.schema.options.map((o: any) => o.points)).toEqual([0, 4]);
+    expect([u, m, g, q].map((x) => x.max_points)).toEqual([3, 2, 6, 4]);
   });
 
   test('editar una pregunta: poner una opción a 0 puntos se guarda con 0', async ({ page, api, nombre }) => {

@@ -229,6 +229,8 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     await page.goto(admin('/evaluators'));
     await page.getByTestId('tabla-anadir').first().click();
     await page.getByTestId('evaluador-correo').click();
+    // Con decenas de usuarios el desplegable usa scroll virtual: se filtra escribiendo el correo en el buscador.
+    await page.keyboard.type(emailEvaluador);
     await page.getByTestId(`evaluador-opcion-${emailEvaluador}`).click();
     await page.getByTestId('evaluador-estaciones').click();
     await page.getByTestId('evaluador-opcion-Estación uno').click();

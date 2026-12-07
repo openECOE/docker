@@ -92,7 +92,9 @@ test.describe('áreas', () => {
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('409');
     // Exactamente una entrada de error (la fila repetida), sin depender de la frase de estado HTTP.
-    await expect(errores.locator('tr, .ant-list-item').filter({ hasText: /\b409\b/ })).toHaveCount(1);
+    // Cada error es un `nz-alert` (`.ant-alert`).
+    await expect(errores.locator('.ant-alert')).toHaveCount(1);
+    await expect(errores.locator('.ant-alert')).toContainText('409');
     await expect
       .poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name).sort())
       .toEqual(['Importada dos', 'Importada uno', 'Repetida']);
