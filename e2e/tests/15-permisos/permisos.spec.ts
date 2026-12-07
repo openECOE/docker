@@ -359,7 +359,7 @@ test.describe('permisos · superadministrador', () => {
 
     // Ve las dos organizaciones y puede leer lo de la otra.
     const organizaciones = (await api.listarRecurso('organizations')).map((o) => o.name);
-    expect(organizaciones).toEqual(expect.arrayContaining(['E2E Org', 'E2E-Org-auxiliar']));
+    expect(organizaciones).toEqual(expect.arrayContaining([await api.nombreOrganizacionActual(), otraOrg.name]));
     expect((await api.peticiones.get(`${RAIZ}/ecoes/${ajena.id}`)).status()).toBe(200);
     expect((await api.peticiones.get(ajeno.$uri)).status()).toBe(200);
     // Y modificar: usuarios ajenos y organizaciones.

@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
+import { filaEnTabla } from '../../fixtures/pantalla';
 
 // Sección 01 · autenticación. Es la única que prueba el formulario de login,
 // así que NO usa la sesión guardada (el proyecto no define storageState).
@@ -64,7 +65,7 @@ test.describe('autenticación', () => {
       await page.getByText('Usuarios', { exact: true }).first().click();
       await expect(page).toHaveURL(/\/control-panel\/users$/);
       // Espera a que la pantalla termine de cargar: si se abre el menú de usuario antes, se cierra solo al llegar los datos.
-      await expect(page.getByRole('row').filter({ hasText: email() })).toBeVisible();
+      await expect(await filaEnTabla(page, email())).toBeVisible();
       await page.waitForLoadState('networkidle');
     }
     await page.getByTestId('menu-usuario').click();

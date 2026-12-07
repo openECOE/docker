@@ -61,6 +61,16 @@ npm run informe                               # abre el informe HTML (playwright
 
 Cada fallo deja captura y, en el reintento (1 en CI, 0 en local), traza en `test-results/`.
 
+## Contra un entorno con datos (UAT)
+
+La batería puede pasarse contra un entorno que ya tiene datos (decenas de usuarios y ECOE, otra organización, HTTP/2),
+con las credenciales de `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`. Los tests no dependen del número de usuarios o ECOE
+previos (las tablas paginadas se recorren con `filaEnTabla`) ni del nombre de la organización.
+
+- **Superadministrador:** se ejecuta todo, incluida `15-permisos`.
+- **Administrador de organización:** se saltan, con su motivo, los 3 tests de organizaciones de `02-panel-de-control`
+  (crear, borrar y cambiar de organización, que son del superadministrador). `15-permisos` solo tiene sentido con el superadministrador.
+
 ## Regla de UAT
 
 Si `E2E_BASE_URL` **no** apunta a `localhost`/`127.0.0.1` y `E2E_PERMITIR_ESCRITURA` no vale `1`,

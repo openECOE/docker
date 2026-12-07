@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
-import { abrirCrearEcoe, cajonAbierto, cajonCrearEcoe, irAInicio, tarjetaEcoe } from '../../fixtures/pantalla';
+import { abrirCrearEcoe, cajonAbierto, cajonCrearEcoe, irAInicio, tarjetaEcoe, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 03 · ciclo de vida de una ECOE. Cada test crea sus datos por la API (o desde
 // la pantalla, si es lo que se prueba) y la limpieza archiva lo creado al terminar.
@@ -129,7 +129,7 @@ test.describe('ECOE · ciclo de vida', () => {
     );
 
     await abrirCrearEcoe(page);
-    await page.getByTestId('ecoe-importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('ecoe-importar-fichero').locator('input[type=file]'), fichero);
     const dialogo = page.getByRole('dialog');
     await dialogo.getByRole('textbox', { name: 'Nombre de la ECOE' }).fill(importada);
     await dialogo.getByRole('button', { name: 'Aceptar' }).click();

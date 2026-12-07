@@ -66,10 +66,20 @@ async function trabajosDeInformes(api: ClienteApi, c: EcoeCompleta): Promise<any
 }
 
 /**
- * Lanza «Generar» y espera (por condición, hasta 120 s) a que el trabajo termine en la API. La pantalla de resultados
+ * Espera a que el editor muestre la plantilla ya cargada (no vacío, o con el texto esperado si se conoce).
+ * La WebUI carga la plantilla de forma asíncrona: si se pulsa «Generar» antes, la ve vacía, avisa y no hace nada.
+ */
+async function esperarPlantillaCargada(page: Page, texto?: string | RegExp): Promise<void> {
+  if (texto !== undefined) await expect(editor(page)).toContainText(texto);
+  else await expect(editor(page)).not.toHaveText(/^\s*$/);
+}
+
+/**
+ * Lanza «Generar» (con la plantilla ya cargada en el editor) y espera (por condición, hasta 120 s) a que el trabajo termine en la API. La pantalla de resultados
  * habilita «Descargar» sola al terminar el trabajo, sin recargar.
  */
-async function generarInformes(page: Page, api: ClienteApi, c: EcoeCompleta): Promise<void> {
+async function generarInformes(page: Page, api: ClienteApi, c: EcoeCompleta, textoPlantilla?: string | RegExp): Promise<void> {
+  await esperarPlantillaCargada(page, textoPlantilla);
   await generar(page).click();
   await expect(page).toHaveURL(new RegExp(`/ecoe/${c.ecoe.id}/results$`));
   await expect
@@ -155,6 +165,7 @@ test.describe('informes · plantilla', () => {
   test('importar un .docx con «Subir docx» lo convierte en plantilla', async ({ page, api, nombre }) => {
     const c = await ecoeConRespuestas(api, nombre);
     await page.goto(urlInformes(c));
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
     const [selector] = await Promise.all([page.waitForEvent('filechooser'), botonEditor(page, 'Subir docx').click()]);
     await selector.setFiles({
       name: 'plantilla.docx',
@@ -179,9 +190,11 @@ test.describe('informes · plantilla', () => {
 
 test.describe('informes · generar', () => {
   test('al terminar el trabajo, la pantalla de resultados habilita «Descargar» sin recargar y la barra llega al 100 %', async ({ page, api, nombre }) => {
+    test.setTimeout(90_000); // «Descargar» se espera hasta 30 s tras cargar la pantalla
     const c = await ecoeConRespuestas(api, nombre);
     await api.crearRecurso('templates', { ecoe: c.ecoe.id, html: '<html><body><p>{{ name }}</p></body></html>' });
     await page.goto(urlInformes(c));
+    await esperarPlantillaCargada(page, '{{ name }}');
     await generar(page).click();
     await expect(descargarInformes(page)).toBeEnabled({ timeout: 30_000 });
     await expect(page.locator('.ant-progress-status-success').first()).toBeVisible();
@@ -196,7 +209,7 @@ test.describe('informes · generar', () => {
     });
     await page.goto(urlInformes(c));
     await expect(editor(page)).toContainText('Informe de {{ name }} {{ surnames }}');
-    await generarInformes(page, api, c);
+    await generarInformes(page, api, c, 'Informe de {{ name }} {{ surnames }}');
 
     const ficheros = await descargarZip(page);
     // Un PDF por turno/ronda y estudiante: T1 con R1, puestos 1 y 2.
@@ -223,7 +236,7 @@ test.describe('informes · generar', () => {
       html: '<html><body><p>Informe de {{ name }} {{ surnames }}</p></body></html>',
     });
     await page.goto(urlInformes(c));
-    await generarInformes(page, api, c);
+    await generarInformes(page, api, c, 'Informe de {{ name }} {{ surnames }}');
 
     // Otro administrador (rol `administrator`, misma organización) entra con su propia sesión.
     const email = `e2e-administrador-${Date.now().toString(36)}@e2e.test`;
