@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
+import { generarDatos } from '../../fixtures/pantalla';
 import type { ClienteApi } from '../../fixtures/api';
 import { crearEcoeCompleta, crearRespuestas, type EcoeCompleta } from '../../fixtures/ecoeCompleta';
 import type { Locator, Page } from '@playwright/test';
@@ -29,7 +30,6 @@ async function filas(page: Page, tabla_id: 'tabla-notas' | 'tabla-notas-area' | 
 const porDni = (fs: string[][], i = 2): string[][] => [...fs].sort((a, b) => a[i].localeCompare(b[i]));
 
 // Controles de la pantalla de resultados: informes y datos de la ECOE tienen cada uno su «Generar» y «Descargar».
-const generarDatos = (page: Page) => page.getByTestId('resultados-generar-datos');
 const descargarDatos = (page: Page) => page.getByTestId('resultados-descargar-datos');
 
 test.describe('resultados · ECOE con respuestas', () => {
@@ -41,7 +41,7 @@ test.describe('resultados · ECOE con respuestas', () => {
 
     // Hasta que no se genera, no hay nada que descargar.
     await expect(descargarDatos(page)).toBeDisabled();
-    await generarDatos(page).click();
+    await generarDatos(page);
     // El trabajo corre en la API: se espera por condición a que habilite la descarga.
     await expect(descargarDatos(page)).toBeEnabled({ timeout: 60_000 });
 
@@ -155,7 +155,7 @@ test.describe('resultados · ECOE sin respuestas', () => {
     const ecoe = await api.crearEcoe(nombre('resultados-sin-datos'));
     await api.publicarEcoe(ecoe.id);
     await page.goto(`/ecoe/${ecoe.id}/results`);
-    await generarDatos(page).click();
+    await generarDatos(page);
     await expect(descargarDatos(page)).toBeEnabled({ timeout: 60_000 });
 
     const [descarga] = await Promise.all([page.waitForEvent('download'), descargarDatos(page).click()]);

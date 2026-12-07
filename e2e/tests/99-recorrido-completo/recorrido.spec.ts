@@ -1,7 +1,7 @@
 import fs from 'fs';
 import JSZip from 'jszip';
 import { test, expect } from '../../fixtures';
-import { abrirCrearEcoe, cajon, cajonCrearEcoe, fila, irAInicio, filaEnTabla, iniciarSesion, tarjetaEcoe } from '../../fixtures/pantalla';
+import { abrirCrearEcoe, cajon, cajonCrearEcoe, fila, irAInicio, filaEnTabla, generarDatos, iniciarSesion, tarjetaEcoe } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 99 · recorrido completo, de principio a fin y solo desde la pantalla: la API únicamente comprueba y limpia.
@@ -297,9 +297,8 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
 
   await test.step('9. como administrador, generar los resultados y comprobar las notas', async () => {
     await page.goto(`/ecoe/${ecoeId}/results`);
-    const generar = page.getByTestId('resultados-generar-datos');
     const descargar = page.getByTestId('resultados-descargar-datos');
-    await generar.click();
+    await generarDatos(page);
     await expect(descargar).toBeEnabled({ timeout: 60_000 });
 
     await page.goto(`/ecoe/${ecoeId}/results/grades`);
