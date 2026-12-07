@@ -136,6 +136,63 @@ test.describe('evaluación · evaluador sin rol', () => {
     expect((await respuestas(api, c, ana)).total).toBe(4);
   });
 
+  // f26. Reproduce en local el fallo que en UAT rompe el paso 8 del recorrido completo. Al pulsar «siguiente», el nombre del
+  // estudiante nuevo sale al instante pero las respuestas del anterior siguen cargadas hasta que termina `GET /answers`. En
+  // local ese hueco dura unos 5 ms; aquí se alarga 1,5 s retrasando esa petición. Si se responde en el hueco, la WebUI
+  // hace PATCH sobre las respuestas del estudiante anterior: la nota de Ana queda sobrescrita y Beto se queda sin respuestas.
+  // `click` espera a que la opción sea clicable: con la WebUI corregida (preguntas bloqueadas mientras cargan) el clic llega
+  // cuando ya se puede responder; con la actual llega en el hueco y el test falla.
+  test('responder al estudiante siguiente mientras cargan sus respuestas no toca las del anterior', async ({ page, api, nombre }) => {
+    const c = await preparar(api, nombre, 'sinRol');
+    const [ana, beto] = c.estudiantes;
+    await abrirEvaluacion(page, c);
+    await expect(page.getByText('ALONSO, ANA')).toBeVisible();
+
+    await unica(page, 'Opción 2').click();
+    await rango(page, 4).click();
+    await expect.poll(async () => (await respuestas(api, c, ana)).total).toBe(2);
+    const antes = (await respuestas(api, c, ana)).porTipo;
+    expect([antes.radio.points, antes.range.points]).toEqual([3, 4]);
+
+    // Latencia solo en las lecturas de respuestas (`GET`); los POST y PATCH de guardado no se tocan.
+    let lecturasRetrasadas = 0;
+    await page.route(/\/backend\/api\/v1\/answers(\?|$)/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      lecturasRetrasadas++;
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue().catch(() => undefined);
+    });
+
+    await alumnoSiguiente(page).click();
+    await expect(page.getByText('BRAVO, BETO')).toBeVisible();
+    // Se responde sin esperar a que cargue nada.
+    await unica(page, 'Opción 1').click();
+    await rango(page, 2).click();
+
+    await expect.poll(async () => (await respuestas(api, c, beto)).total, { timeout: 15_000 }).toBe(2);
+    expect(lecturasRetrasadas, 'se ha retrasado al menos una lectura de respuestas').toBeGreaterThan(0);
+
+    // Las de Beto son suyas.
+    const b = (await respuestas(api, c, beto)).porTipo;
+    expect([b.radio.points, b.range.points]).toEqual([0, 2]);
+    expect(b.radio.schema.selected).toMatchObject({ id_option: 1 });
+    expect(b.range.schema.selected).toBe(2);
+    // Las de Ana no han cambiado: mismos puntos, mismas opciones y mismas respuestas (sin PATCH).
+    const despues = await respuestas(api, c, ana);
+    expect(despues.total).toBe(2);
+    expect([despues.porTipo.radio.points, despues.porTipo.range.points]).toEqual([3, 4]);
+    expect(despues.porTipo.radio.schema.selected).toMatchObject({ id_option: 2, points: 3 });
+    expect(despues.porTipo.range.schema.selected).toBe(4);
+    expect(despues.porTipo.radio.uri).toBe(antes.radio.uri);
+    expect(despues.porTipo.range.uri).toBe(antes.range.uri);
+    // Y todas las respuestas de la estación pertenecen a su estudiante.
+    const todas = await api.listarRecurso('answers', { station: c.estacionIds[0] });
+    expect(todas).toHaveLength(4);
+    for (const r of todas) {
+      expect(JSON.stringify(r.student)).toMatch(new RegExp(`/students/(${idDe(ana)}|${idDe(beto)})\\b`));
+    }
+  });
+
   test('cambiar una respuesta ya guardada actualiza sus puntos sin duplicarla', async ({ page, api, nombre }) => {
     const c = await preparar(api, nombre, 'sinRol');
     const ana = c.estudiantes[0];
