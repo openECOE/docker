@@ -309,7 +309,8 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
       const celdas = await tabla.locator('tbody tr').evaluateAll((trs) =>
         trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent ?? '').trim())),
       );
-      return celdas.filter((f) => f.some((t) => t !== '')).map((f) => f.slice(1));
+      // La pantalla no garantiza el orden de las filas: se ordenan por DNI.
+      return celdas.filter((f) => f.some((t) => t !== '')).map((f) => f.slice(1)).sort((a, b) => a[2].localeCompare(b[2]));
     };
     // Aciertos, puntos, nota absoluta (puntos / 8 · 10) y relativa (puntos / mejor puntuación · 10); se reintenta hasta que cargan.
     await expect.poll(filas).toEqual([
