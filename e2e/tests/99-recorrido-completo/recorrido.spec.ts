@@ -1,7 +1,7 @@
 import fs from 'fs';
 import JSZip from 'jszip';
 import { test, expect } from '../../fixtures';
-import { abrirCrearEcoe, cajon, cajonCrearEcoe, fila, irAInicio, iniciarSesion, tarjetaEcoe } from '../../fixtures/pantalla';
+import { abrirCrearEcoe, cajon, cajonCrearEcoe, fila, irAInicio, filaEnTabla, iniciarSesion, tarjetaEcoe } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 99 · recorrido completo, de principio a fin y solo desde la pantalla: la API únicamente comprueba y limpia.
@@ -218,7 +218,7 @@ test('recorrido completo: de crear la ECOE a generar el informe, solo desde la p
     await elegirRol(page, 'evaluator');
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
-    await expect(page.getByRole('row').filter({ hasText: emailEvaluador })).toContainText('evaluator');
+    await expect(await filaEnTabla(page, emailEvaluador)).toContainText('evaluator');
     await expect.poll(async () => (await api.listarRecurso('users')).some((u) => u.email === emailEvaluador)).toBe(true);
     const usuario = (await api.listarRecurso('users')).find((u) => u.email === emailEvaluador)!;
     // Antes de borrar el usuario hay que quitarle sus permisos.

@@ -76,3 +76,47 @@ export async function iniciarSesion(page: Page, email: string, password: string)
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
+
+/**
+ * Fila de una tabla de ant-design paginada que contiene un texto (p. ej. el correo de un usuario recién creado).
+ * La tabla de usuarios muestra 20 por página y, en un entorno con datos, el elemento nuevo puede no estar en la primera:
+ * se recorren las páginas con «Página siguiente», volviendo a empezar por la primera hasta agotar el tiempo
+ * (la lista puede tardar en refrescarse tras crear el elemento). Devuelve el localizador de la fila, válido mientras
+ * la pantalla siga en esa página. Falla con un mensaje claro si no la encuentra en ninguna página.
+ */
+export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 30_000): Promise<Locator> {
+  const fila = page.getByRole('row').filter({ hasText: texto });
+  const activa = page.locator('.ant-pagination-item-active').first();
+  const siguiente = page.locator('li.ant-pagination-next').first();
+  const primera = page.locator('li.ant-pagination-item-1').first();
+  const limite = Date.now() + timeout;
+  let paginasRecorridas = 0;
+
+  while (Date.now() < limite) {
+    paginasRecorridas = 1;
+    // Siempre se empieza por la primera página (sin paginador, la tabla es una sola página).
+    if ((await primera.count()) > 0 && !(await primera.getAttribute('class'))?.includes('ant-pagination-item-active')) {
+      await primera.click();
+      await expect(primera).toHaveClass(/ant-pagination-item-active/);
+    }
+    for (;;) {
+      if ((await fila.count()) > 0) return fila;
+      if ((await siguiente.count()) === 0 || (await siguiente.getAttribute('aria-disabled')) === 'true') break;
+      const antes = await activa.getAttribute('title');
+      await siguiente.click();
+      await expect(activa).not.toHaveAttribute('title', antes ?? '');
+      paginasRecorridas++;
+      if (Date.now() > limite) break;
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`No se encontró ninguna fila con «${String(texto)}» en la tabla (se recorrieron ${paginasRecorridas} página(s)).`);
+}
+
+/** Tamaño de página que declara el paginador de ant-design («20 / página»); `null` si no hay paginador. */
+export async function tamanoDePagina(page: Page): Promise<number | null> {
+  const selector = page.locator('.ant-pagination-options-size-changer').first();
+  if ((await selector.count()) === 0) return null;
+  const m = (await selector.innerText()).match(/(\d+)\s*\/\s*p[aá]gina/i);
+  return m ? Number(m[1]) : null;
+}

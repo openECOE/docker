@@ -31,6 +31,7 @@ const descargarDatos = (page: Page) => page.getByTestId('resultados-descargar-da
 
 test.describe('resultados · ECOE con respuestas', () => {
   test('generar los datos desde la pantalla, esperar al trabajo y descargar el CSV', async ({ page, api, nombre }) => {
+    test.setTimeout(120_000); // el trabajo puede tardar hasta 60 s en esperarse
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results`);
     await expect(page.getByText('Resultados de los 2 alumnos de esta ECOE')).toBeVisible();
@@ -145,6 +146,7 @@ test.describe('resultados · ECOE sin respuestas', () => {
   });
 
   test('generar los datos sin respuestas termina y deja descargar un CSV solo con la cabecera', async ({ page, api, nombre }) => {
+    test.setTimeout(120_000); // el trabajo puede tardar hasta 60 s en esperarse
     const ecoe = await api.crearEcoe(nombre('resultados-sin-datos'));
     await api.publicarEcoe(ecoe.id);
     await page.goto(`/ecoe/${ecoe.id}/results`);
