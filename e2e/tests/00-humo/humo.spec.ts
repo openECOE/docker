@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures';
-import { irAInicio, leerPie, pieVersion, tamanoDePagina } from '../../fixtures/pantalla';
+import { irAInicio, leerPie, pieVersion } from '../../fixtures/pantalla';
 
 // Sección 00 · humo. Solo lectura: apta para UAT.
 
@@ -12,25 +12,11 @@ test.describe('humo', () => {
     await expect(page.getByText('Lista', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mostrar ECOES Archivadas' })).toBeVisible();
 
-    // La lista de la pantalla coincide con la de la API. La portada puede paginar las ECOE (en un entorno con datos):
-    // la primera página muestra min(total, tamaño de página) tarjetas, y recorriéndolas todas salen las del total.
-    const enApi = (await api.listarEcoes()).length;
-    const tarjetas = page.getByTestId('ecoe-abrir');
-    const tamano = await tamanoDePagina(page);
-    await expect(tarjetas).toHaveCount(tamano === null ? enApi : Math.min(enApi, tamano));
-
-    const siguiente = page.locator('li.ant-pagination-next').first();
-    let vistas = await tarjetas.count();
-    while (tamano !== null && (await siguiente.count()) > 0 && (await siguiente.getAttribute('aria-disabled')) !== 'true') {
-      const activa = page.locator('.ant-pagination-item-active').first();
-      const antes = await activa.getAttribute('title');
-      await siguiente.click();
-      await expect(activa).not.toHaveAttribute('title', antes ?? '');
-      const esperadas = Math.min(enApi - vistas, tamano!);
-      await expect(tarjetas).toHaveCount(esperadas);
-      vistas += esperadas;
-    }
-    expect(vistas).toBe(enApi);
+    // La portada (sin paginador) muestra las ECOE activas de la organización del usuario, no las de todas las que puede leer.
+    const enApi = await api.listarEcoesDeMiOrganizacion();
+    await expect(page.getByTestId('ecoe-abrir')).toHaveCount(enApi.length);
+    const nombres = await page.getByTestId('ecoe-tarjeta').evaluateAll((t) => t.map((x) => x.getAttribute('data-ecoe-nombre')));
+    expect(nombres.sort()).toEqual(enApi.map((e) => e.name).sort());
   });
 
   test('el pie muestra WebUI y API y coincide con /backend/status/version y assets/version.json', async ({

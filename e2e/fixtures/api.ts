@@ -134,6 +134,13 @@ export class ClienteApi {
     return (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).map(aEcoe);
   }
 
+  /** ECOE activas (no archivadas) de la organización activa del usuario de la sesión: las que muestra la portada. */
+  async listarEcoesDeMiOrganizacion(): Promise<Ecoe[]> {
+    const org = await this.organizacionActual();
+    const todas = await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE');
+    return todas.filter((e) => e.organization?.$ref === org).map(aEcoe);
+  }
+
   async listarArchivadas(): Promise<Ecoe[]> {
     return (await this.todasLasPaginas(`${RAIZ}/ecoes/archive`, 'Listar ECOE archivadas')).map(aEcoe);
   }

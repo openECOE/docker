@@ -82,7 +82,8 @@ test.describe('panel de control · usuarios', () => {
 
     const fila = await filaEnTabla(page, email);
     await expect(fila).toContainText('evaluator');
-    await expect(fila).toContainText('Automáticas');
+    // La lista se recarga tras guardar y la fila puede cambiar de página: se vuelve a localizar.
+    await expect(await filaEnTabla(page, email)).toContainText('Automáticas');
     await expect.poll(() => api.credencialesValidas(email, CLAVE)).toBe(true);
     const [u] = (await api.listarRecurso('users')).filter((x) => x.email === email);
     await expect.poll(() => api.rolesDe(u.$uri)).toEqual(['evaluator']);
@@ -102,8 +103,9 @@ test.describe('panel de control · usuarios', () => {
     await page.keyboard.press('Escape');
     await d.getByRole('button', { name: 'Aceptar' }).click();
 
-    await expect(fila).toContainText('user');
-    await expect(fila).not.toContainText('evaluator');
+    // La lista se recarga tras guardar y la fila puede cambiar de página: se vuelve a localizar.
+    await expect(await filaEnTabla(page, email)).toContainText('user');
+    await expect(await filaEnTabla(page, email)).not.toContainText('evaluator');
     await expect.poll(() => api.rolesDe(u.$uri)).toEqual(['user']);
   });
 

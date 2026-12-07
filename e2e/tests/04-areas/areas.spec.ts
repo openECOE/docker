@@ -91,6 +91,8 @@ test.describe('áreas', () => {
     // Panel de errores de importación: una sola fila fallida, con su mensaje.
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('409');
+    // Exactamente una entrada de error (la fila repetida), sin depender de la frase de estado HTTP.
+    await expect(errores.getByText(/\b409\b/)).toHaveCount(1);
     await expect
       .poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name).sort())
       .toEqual(['Importada dos', 'Importada uno', 'Repetida']);

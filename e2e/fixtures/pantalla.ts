@@ -84,7 +84,7 @@ export async function iniciarSesion(page: Page, email: string, password: string)
  * (la lista puede tardar en refrescarse tras crear el elemento). Devuelve el localizador de la fila, válido mientras
  * la pantalla siga en esa página. Falla con un mensaje claro si no la encuentra en ninguna página.
  */
-export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 30_000): Promise<Locator> {
+export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 15_000): Promise<Locator> {
   const fila = page.getByRole('row').filter({ hasText: texto });
   const activa = page.locator('.ant-pagination-item-active').first();
   const siguiente = page.locator('li.ant-pagination-next').first();
@@ -92,31 +92,28 @@ export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 
   const limite = Date.now() + timeout;
   let paginasRecorridas = 0;
 
+  // En ng-zorro, «siguiente» en la última página lleva la clase `ant-pagination-disabled` (y su botón, `disabled`).
+  const hayMas = async () =>
+    (await siguiente.count()) > 0 &&
+    !((await siguiente.getAttribute('class')) ?? '').includes('ant-pagination-disabled') &&
+    !(await siguiente.locator('button').first().isDisabled().catch(() => false));
+
   while (Date.now() < limite) {
     paginasRecorridas = 1;
-    // Siempre se empieza por la primera página (sin paginador, la tabla es una sola página).
-    if ((await primera.count()) > 0 && !(await primera.getAttribute('class'))?.includes('ant-pagination-item-active')) {
+    // Cada barrido empieza por la primera página (sin paginador, la tabla es una sola página).
+    if ((await primera.count()) > 0 && !((await primera.getAttribute('class')) ?? '').includes('ant-pagination-item-active')) {
       await primera.click();
       await expect(primera).toHaveClass(/ant-pagination-item-active/);
     }
-    for (;;) {
+    while (Date.now() < limite) {
       if ((await fila.count()) > 0) return fila;
-      if ((await siguiente.count()) === 0 || (await siguiente.getAttribute('aria-disabled')) === 'true') break;
+      if (!(await hayMas())) break;
       const antes = await activa.getAttribute('title');
       await siguiente.click();
       await expect(activa).not.toHaveAttribute('title', antes ?? '');
       paginasRecorridas++;
-      if (Date.now() > limite) break;
     }
     await page.waitForTimeout(500);
   }
   throw new Error(`No se encontró ninguna fila con «${String(texto)}» en la tabla (se recorrieron ${paginasRecorridas} página(s)).`);
-}
-
-/** Tamaño de página que declara el paginador de ant-design («20 / página»); `null` si no hay paginador. */
-export async function tamanoDePagina(page: Page): Promise<number | null> {
-  const selector = page.locator('.ant-pagination-options-size-changer').first();
-  if ((await selector.count()) === 0) return null;
-  const m = (await selector.innerText()).match(/(\d+)\s*\/\s*p[aá]gina/i);
-  return m ? Number(m[1]) : null;
 }

@@ -208,7 +208,7 @@ test.describe('informes · generar', () => {
     });
     await page.goto(urlInformes(c));
     await expect(editor(page)).toContainText('Informe de {{ name }} {{ surnames }}');
-    await generarInformes(page, api, c);
+    await generarInformes(page, api, c, 'Informe de {{ name }} {{ surnames }}');
 
     const ficheros = await descargarZip(page);
     // Un PDF por turno/ronda y estudiante: T1 con R1, puestos 1 y 2.
