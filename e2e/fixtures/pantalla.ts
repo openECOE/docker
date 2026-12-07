@@ -96,7 +96,7 @@ export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 
   const hayMas = async () =>
     (await siguiente.count()) > 0 &&
     !((await siguiente.getAttribute('class')) ?? '').includes('ant-pagination-disabled') &&
-    !(await siguiente.locator('button').first().isDisabled().catch(() => false));
+    !(await siguiente.locator('button').first().isDisabled({ timeout: 1000 }).catch(() => false));
 
   while (Date.now() < limite) {
     paginasRecorridas = 1;
@@ -116,4 +116,15 @@ export async function filaEnTabla(page: Page, texto: string | RegExp, timeout = 
     await page.waitForTimeout(500);
   }
   throw new Error(`No se encontró ninguna fila con «${String(texto)}» en la tabla (se recorrieron ${paginasRecorridas} página(s)).`);
+}
+
+/**
+ * Sube un fichero a un `input[type=file]` de la WebUI. Se espera antes a que la pantalla haya terminado de cargar
+ * (sin peticiones pendientes): si el fichero llega antes de que el componente Angular esté montado, la WebUI lo
+ * ignora y no envía ninguna petición (ocurre con la latencia de UAT).
+ */
+export async function subirFichero(page: Page, input: Locator, fichero: string): Promise<void> {
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await expect(input).toBeAttached();
+  await input.setInputFiles(fichero);
 }

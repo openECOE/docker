@@ -2,7 +2,7 @@ import fs from 'fs';
 import { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { ClienteApi, Ecoe } from '../../fixtures/api';
-import { borrarFila, cajon, csv } from '../../fixtures/pantalla';
+import { borrarFila, cajon, csv, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 06 · preguntas (detalle de estación): bloques, tipos de pregunta, puntos a 0 (F5),
 // total sin NaN, formulario inválido, orden, vista previa e importación CSV.
@@ -293,7 +293,7 @@ test.describe('preguntas · importar CSV', () => {
     );
     await page.goto(urlEstacion(e));
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 
     await expect(page.getByText('Bloque CSV', { exact: true })).toBeVisible();
     await expect.poll(async () => (await preguntasDe(api, e)).length).toBe(2);

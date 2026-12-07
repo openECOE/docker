@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
-import { csv, filaEnTabla, tarjetaEcoe } from '../../fixtures/pantalla';
+import { csv, filaEnTabla, tarjetaEcoe, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 02 · panel de control: datos personales, usuarios, organizaciones y cambio de organización.
 // Se ejecuta con el superadministrador (sesión guardada), salvo el cambio de contraseña, que usa
@@ -125,7 +125,7 @@ test.describe('panel de control · usuarios', () => {
     );
     await page.goto('/control-panel/users');
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 
     await expect(await filaEnTabla(page, emails[0])).toContainText('evaluator');
     await expect(await filaEnTabla(page, emails[1])).toContainText('administrator');

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
-import { borrarFila, cajon, csv, fila } from '../../fixtures/pantalla';
+import { borrarFila, cajon, csv, fila, subirFichero } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 08 · estudiantes. Cada test crea su ECOE por la API; los estudiantes quedan con ella al archivarla.
@@ -17,7 +17,7 @@ const estudiantesApi = async (api: any, ecoeId: number) =>
 /** Importa un CSV desde el modal «Importar». */
 async function importarCsv(page: Page, fichero: string): Promise<void> {
   await page.getByRole('button', { name: 'Importar', exact: true }).click();
-  await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+  await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 }
 
 test.describe('estudiantes', () => {

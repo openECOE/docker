@@ -165,6 +165,7 @@ test.describe('informes · plantilla', () => {
   test('importar un .docx con «Subir docx» lo convierte en plantilla', async ({ page, api, nombre }) => {
     const c = await ecoeConRespuestas(api, nombre);
     await page.goto(urlInformes(c));
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
     const [selector] = await Promise.all([page.waitForEvent('filechooser'), botonEditor(page, 'Subir docx').click()]);
     await selector.setFiles({
       name: 'plantilla.docx',

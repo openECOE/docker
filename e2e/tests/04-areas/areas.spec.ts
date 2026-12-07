@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures';
-import { botonAnadir, borrarFila, cajon, csv, fila } from '../../fixtures/pantalla';
+import { botonAnadir, borrarFila, cajon, csv, fila, subirFichero } from '../../fixtures/pantalla';
 
 // Sección 04 · áreas. Cada test crea su ECOE por la API; las áreas quedan con ella al archivarla.
 
@@ -84,7 +84,7 @@ test.describe('áreas', () => {
 
     await page.goto(`/ecoe/${ecoe.id}/admin/areas`);
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
 
     await expect(fila(page, 'Importada uno')).toBeVisible();
     await expect(fila(page, 'Importada dos')).toBeVisible();
@@ -92,7 +92,7 @@ test.describe('áreas', () => {
     const errores = page.locator('.ant-drawer-open').filter({ hasText: 'Errores Importación' });
     await expect(errores).toContainText('409');
     // Exactamente una entrada de error (la fila repetida), sin depender de la frase de estado HTTP.
-    await expect(errores.getByText(/\b409\b/)).toHaveCount(1);
+    await expect(errores.locator('tr, .ant-list-item').filter({ hasText: /\b409\b/ })).toHaveCount(1);
     await expect
       .poll(async () => (await api.listarRecurso('areas', { ecoe: ecoe.id })).map((a) => a.name).sort())
       .toEqual(['Importada dos', 'Importada uno', 'Repetida']);

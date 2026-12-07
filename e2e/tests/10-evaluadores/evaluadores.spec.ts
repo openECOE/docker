@@ -1,7 +1,7 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
 import type { ClienteApi, Ecoe } from '../../fixtures/api';
-import { borrarFila, csv, fila } from '../../fixtures/pantalla';
+import { borrarFila, csv, fila, subirFichero } from '../../fixtures/pantalla';
 import type { Page } from '@playwright/test';
 
 // Sección 10 · evaluadores. Un evaluador es un usuario de la organización con permiso `evaluate` sobre estaciones.
@@ -98,7 +98,7 @@ test.describe('evaluadores', () => {
   /** Importa un CSV `email;station` desde el modal «Importar» (las estaciones se indican por nombre). */
   async function importar(page: Page, fichero: string): Promise<void> {
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
-    await page.getByTestId('importar-fichero').locator('input[type=file]').setInputFiles(fichero);
+    await subirFichero(page, page.getByTestId('importar-fichero').locator('input[type=file]'), fichero);
   }
 
   test('importar evaluadores desde CSV con el formato de la plantilla: asigna sus estaciones', async ({
