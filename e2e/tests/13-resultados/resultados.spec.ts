@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { test, expect } from '../../fixtures';
+import { generarDatos } from '../../fixtures/pantalla';
 import type { ClienteApi } from '../../fixtures/api';
 import { crearEcoeCompleta, crearRespuestas, type EcoeCompleta } from '../../fixtures/ecoeCompleta';
 import type { Locator, Page } from '@playwright/test';
@@ -25,8 +26,10 @@ async function filas(page: Page, tabla_id: 'tabla-notas' | 'tabla-notas-area' | 
   return celdas.filter((f) => f.some((t) => t !== ''));
 }
 
+/** Ordena filas por DNI (columna `i`): la pantalla no garantiza el orden de las filas, y el que importa (posición) va en los datos. */
+const porDni = (fs: string[][], i = 2): string[][] => [...fs].sort((a, b) => a[i].localeCompare(b[i]));
+
 // Controles de la pantalla de resultados: informes y datos de la ECOE tienen cada uno su «Generar» y «Descargar».
-const generarDatos = (page: Page) => page.getByTestId('resultados-generar-datos');
 const descargarDatos = (page: Page) => page.getByTestId('resultados-descargar-datos');
 
 test.describe('resultados · ECOE con respuestas', () => {
@@ -38,7 +41,7 @@ test.describe('resultados · ECOE con respuestas', () => {
 
     // Hasta que no se genera, no hay nada que descargar.
     await expect(descargarDatos(page)).toBeDisabled();
-    await generarDatos(page).click();
+    await generarDatos(page);
     // El trabajo corre en la API: se espera por condición a que habilite la descarga.
     await expect(descargarDatos(page)).toBeEnabled({ timeout: 60_000 });
 
@@ -73,7 +76,7 @@ test.describe('resultados · ECOE con respuestas', () => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
     // Id., apellidos, nombre, DNI, aciertos, puntos, nota absoluta, nota relativa (se reintenta hasta que cargan los datos).
-    await expect.poll(async () => (await filas(page, 'tabla-notas')).map((x) => x.slice(1))).toEqual([
+    await expect.poll(async () => porDni((await filas(page, 'tabla-notas')).map((x) => x.slice(1)))).toEqual([
       ['Alonso', 'Ana', '11000001A', '81.25%', '13 / 16', '8.13', '10.00'],
       ['Bravo', 'Beto', '11000002B', '12.50%', '2 / 16', '1.25', '1.54'],
     ]);
@@ -82,7 +85,9 @@ test.describe('resultados · ECOE con respuestas', () => {
     const r = await api.peticiones.get(`/backend/api/v1/ecoes/${c.ecoe.id}/results`);
     expect(r.ok()).toBe(true);
     const datos = await r.json();
-    expect(datos.map((d: any) => [d.dni, d.points, d.max_points, d.relative_score, d.pos, d.perc])).toEqual([
+    expect(
+      datos.map((d: any) => [d.dni, d.points, d.max_points, d.relative_score, d.pos, d.perc]).sort((a: any, b: any) => a[0].localeCompare(b[0])),
+    ).toEqual([
       ['11000001A', 13, 16, 13, 1, 100],
       ['11000002B', 2, 16, 13, 2, 50],
     ]);
@@ -92,7 +97,7 @@ test.describe('resultados · ECOE con respuestas', () => {
     const c = await conRespuestas(api, nombre);
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
     // Apellidos, nombre, id., DNI, total (acierto, orden, mediana, percentil) y área «Anamnesis» (lo mismo).
-    await expect.poll(async () => (await filas(page, 'tabla-notas-area')).map((x) => [x[0], x[1], ...x.slice(3)])).toEqual([
+    await expect.poll(async () => porDni((await filas(page, 'tabla-notas-area')).map((x) => [x[0], x[1], ...x.slice(3)]))).toEqual([
       ['Alonso', 'Ana', '11000001A', '81.25%', '1', '46.88%', '100', '81.25%', '1', '46.88%', '100'],
       ['Bravo', 'Beto', '11000002B', '12.5%', '2', '46.88%', '50', '12.5%', '2', '46.88%', '50'],
     ]);
@@ -118,7 +123,7 @@ test.describe('resultados · ECOE sin respuestas', () => {
     await api.publicarEcoe(c.ecoe.id);
 
     await page.goto(`/ecoe/${c.ecoe.id}/results/grades`);
-    await expect.poll(async () => (await filas(page, 'tabla-notas')).map((x) => x.slice(1, 7))).toEqual([
+    await expect.poll(async () => porDni((await filas(page, 'tabla-notas')).map((x) => x.slice(1, 7)))).toEqual([
       ['Alonso', 'Ana', '11000001A', '0.00%', '0 / 16', '0.00'],
       ['Bravo', 'Beto', '11000002B', '0.00%', '0 / 16', '0.00'],
     ]);
@@ -150,7 +155,7 @@ test.describe('resultados · ECOE sin respuestas', () => {
     const ecoe = await api.crearEcoe(nombre('resultados-sin-datos'));
     await api.publicarEcoe(ecoe.id);
     await page.goto(`/ecoe/${ecoe.id}/results`);
-    await generarDatos(page).click();
+    await generarDatos(page);
     await expect(descargarDatos(page)).toBeEnabled({ timeout: 60_000 });
 
     const [descarga] = await Promise.all([page.waitForEvent('download'), descargarDatos(page).click()]);
