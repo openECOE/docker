@@ -128,3 +128,37 @@ export async function subirFichero(page: Page, input: Locator, fichero: string):
   await expect(input).toBeAttached();
   await input.setInputFiles(fichero);
 }
+
+/**
+ * Pulsa «Generar» los datos en la pantalla de resultados (`/ecoe/<id>/results`) y comprueba que el trabajo ha empezado.
+ * Si se pulsa antes de que el componente haya cargado la ECOE, el clic se pierde y no sale ningún `POST /ecoes/<id>/csv`
+ * (con más datos en la base, la pantalla tarda más y pasa siempre). Por eso se espera a la cabecera «Resultados de los N
+ * alumnos de esta ECOE» y a que el botón esté habilitado; y si aun así no sale la petición (ni se habilita «Descargar»),
+ * se reintenta el clic una vez.
+ */
+export async function generarDatos(page: Page): Promise<void> {
+  const generar = page.getByTestId('resultados-generar-datos');
+  const descargar = page.getByTestId('resultados-descargar-datos');
+  await expect(page.getByText(/Resultados de los \d+ alumnos de esta ECOE/)).toBeVisible();
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await expect(generar).toBeEnabled();
+
+  let iniciado = false;
+  const alPedir = (r: { method(): string; url(): string }) => {
+    if (r.method() === 'POST' && /\/ecoes\/\d+\/csv/.test(r.url())) iniciado = true;
+  };
+  page.on('request', alPedir);
+  try {
+    for (let intento = 1; intento <= 2; intento++) {
+      await generar.click();
+      const empezado = await expect
+        .poll(async () => iniciado || (await descargar.isEnabled()), { timeout: 5_000 })
+        .toBe(true)
+        .then(() => true, () => false);
+      if (empezado) return;
+    }
+    throw new Error('«Generar» no ha lanzado el trabajo (ningún POST /ecoes/<id>/csv) tras dos clics.');
+  } finally {
+    page.off('request', alPedir);
+  }
+}
