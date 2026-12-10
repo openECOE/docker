@@ -25,7 +25,7 @@ cp .env.example .env     # y rellenar los valores
 
 | Proyecto | Carpeta | Estado |
 |---|---|---|
-| `setup` | `tests/setup/` | Guarda la sesión del administrador en `.auth/` y archiva restos `E2E-` |
+| `setup` | `tests/setup/` | Guarda la sesión del administrador en `.auth/`, archiva las ECOE `E2E-` activas que queden y borra definitivamente las archivadas (hasta 200 por pasada) |
 | `humo` | `tests/00-humo/` | Hecha. Solo lectura: apta para UAT |
 | `autenticacion` | `tests/01-autenticacion/` | Hecha. No usa la sesión guardada |
 | `ecoe-ciclo-de-vida` | `tests/03-ecoe-ciclo-de-vida/` | Hecha |
@@ -36,7 +36,7 @@ cp .env.example .env     # y rellenar los valores
 
 ## Entorno desechable (base de datos nueva por ejecución)
 
-Como la API no permite borrar ECOE (solo archivarlas), conviene probar contra una base nueva.
+Contra una API sin el borrado definitivo (F27) las ECOE solo se archivan y se acumulan, por lo que conviene probar contra una base nueva.
 `docker-compose.yml` (proyecto `openecoe-e2e`) levanta MySQL 8.4, Redis (valkey) y la one-for-all
 `openecoe/one-for-all:${E2E_IMAGEN:-uat}` en `https://localhost:${E2E_PUERTO:-8445}`, sin tocar
 otros contenedores ni puertos. Los secretos se generan al azar en `.env.entorno` (ignorado por git).
@@ -83,13 +83,18 @@ UAT de forma explícita.
 - **Datos propios:** cada test crea lo que necesita por la API (accesorio `api`) y usa
   `nombre('seccion')` → `E2E-<AAAAMMDD-HHMMSS>-<seccion>-<aleatorio>`.
 - **Limpieza automática:** lo creado se deshace al terminar, en orden inverso y aunque el test
-  falle. Las ECOE no se pueden borrar en la API: se **archivan** (y no cuentan como activas). Lo
-  que quede de una ejecución rota se archiva en el `setup` de la siguiente.
+  falle. Las ECOE se **archivan y se borran definitivamente** (`DELETE /ecoes/archive/<id>`); si la
+  API no tiene F27 (404/405) se quedan archivadas, sin fallar. Lo que quede de una ejecución rota
+  se archiva y se borra (hasta 200 archivadas) en el `setup` de la siguiente.
+  El `setup` solo toca la organización de la sesión y los nombres con el formato de la batería
+  (`E2E-AAAAMMDD-HHMMSS-…`); un fallo en una ECOE se avisa y se sigue, y no reintenta los 409.
+  Los tests de `borrado-definitivo.spec.ts` se saltan solos si la API no tiene F27 (el `DELETE
+  /ecoes/archive/<id>` da 404/405 sobre una archivada que existe).
 - **Vigilancia de la página (automática en todos los tests):** el test falla si hay errores de
   consola, excepciones de la página o respuestas 5xx. Lista blanca global y documentada
   (`fixtures/index.ts`): solo `NotAllowedError: play() failed` (sonido sin interacción). Un caso
   puntual se tolera con `permitirConsola(/patrón/)` dentro del test, con su motivo.
-- **Restos que la API no deja limpiar:** las ECOE se archivan (no se borran) y la organización auxiliar
+- **Restos que la API no deja limpiar:** las ECOE solo se archivan contra una API sin F27, y la organización auxiliar
   `E2E-Org-auxiliar` del cambio de organización se reutiliza entre ejecuciones (no se puede borrar una
   organización que ha tenido ECOE). Cambiar de organización se guarda en el servidor: el test devuelve al
   administrador a la suya al terminar. Por eso conviene el entorno desechable (`npm run e2e:limpio`).

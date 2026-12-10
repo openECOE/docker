@@ -1,5 +1,5 @@
 import { APIRequestContext, APIResponse, request } from '@playwright/test';
-import { PREFIJO } from './nombre';
+import { FORMATO_E2E, generarNombre } from './nombre';
 
 const RAIZ = '/backend/api/v1';
 
@@ -18,8 +18,8 @@ function aEcoe(r: any): Ecoe {
  * Cliente de la API con token y limpieza automática.
  *
  * Todo lo que se crea (o se registra con `registrar`) se deshace al terminar el test,
- * en orden inverso y aunque el test falle. Las ECOE no se pueden borrar en la API:
- * se archivan (DELETE = archivar).
+ * en orden inverso y aunque el test falle. Las ECOE se archivan (`DELETE /ecoes/<id>`) y después se borran
+ * definitivamente (`DELETE /ecoes/archive/<id>`, F27). Contra una API sin F27 (404/405) se quedan archivadas.
  */
 export class ClienteApi {
   private limpiezas: Array<{ descripcion: string; fn: () => Promise<void> }> = [];
@@ -115,7 +115,7 @@ export class ClienteApi {
    * Termina con una página incompleta, al leer `X-Total-Count` elementos o con un 404 en una página > 1
    * (Flask-Potion responde 404, no una lista vacía, al pedir una página que no existe). Un 404 en la página 1 es un error.
    */
-  private async todasLasPaginas(ruta: string, accion: string): Promise<any[]> {
+  private async todasLasPaginas(ruta: string, accion: string, hasta?: (todos: any[]) => boolean): Promise<any[]> {
     const POR_PAGINA = 200;
     const todos: any[] = [];
     for (let pagina = 1; ; pagina++) {
@@ -125,6 +125,7 @@ export class ClienteApi {
       await this.ok(r, accion);
       const datos: any[] = await r.json();
       todos.push(...datos);
+      if (hasta?.(todos)) return todos;
       const total = Number(r.headers()['x-total-count']);
       if (datos.length < POR_PAGINA || (Number.isFinite(total) && todos.length >= total)) return todos;
     }
@@ -165,22 +166,22 @@ export class ClienteApi {
 
   /** Registra que la ECOE con ese nombre (creada desde la pantalla) debe limpiarse al terminar. */
   limpiarEcoe(nombre: string): void {
-    this.registrar(`archivar ECOE ${nombre}`, async () => {
+    this.registrar(`borrar ECOE ${nombre}`, async () => {
       const e = await this.ecoePorNombre(nombre);
-      if (e && e.status !== 'ARCHIVED') await this.archivarEcoe(e.id);
+      if (e) await this.descartarEcoe(e);
     });
   }
 
   /**
    * Crea `cantidad` ECOE con nombres `<prefijo>-NNN` (en paralelo, de 10 en 10) y, si `archivar`, las archiva.
-   * La limpieza es una sola: archiva al terminar las que sigan activas con ese prefijo.
+   * La limpieza es una sola: al terminar archiva y borra definitivamente las que tengan ese prefijo.
    */
   async crearEcoesEnLote(prefijo: string, cantidad: number, archivar = false): Promise<Ecoe[]> {
     const org = await this.organizacionActual();
-    this.registrar(`archivar las ECOE «${prefijo}-…»`, async () => {
-      for (const e of (await this.listarEcoes()).filter((x) => x.name.startsWith(`${prefijo}-`))) {
-        await this.archivarEcoe(e.id);
-      }
+    this.registrar(`borrar las ECOE «${prefijo}-…»`, async () => {
+      const propias = (x: Ecoe) => x.name?.startsWith(`${prefijo}-`);
+      const todas = [...(await this.listarEcoes()).filter(propias), ...(await this.listarArchivadas()).filter(propias)];
+      await this.enLotes(todas, 10, (e) => this.descartarEcoe(e));
     });
     const creadas: Ecoe[] = [];
     for (let i = 0; i < cantidad; i += 10) {
@@ -209,7 +210,7 @@ export class ClienteApi {
     await this.ok(await this.ctx.post(`${RAIZ}/ecoes/${id}/draft`), `Pasar a borrador ECOE ${id}`);
   }
 
-  /** Archiva (las ECOE no se pueden borrar). Si está publicada, la pasa antes a borrador. */
+  /** Archiva (no borra). Si está publicada, la pasa antes a borrador. */
   async archivarEcoe(id: number): Promise<void> {
     const r = await this.ctx.get(`${RAIZ}/ecoes/${id}`);
     if (r.ok() && (await r.json()).status === 'PUBLISHED') await this.ponerEnBorrador(id);
@@ -224,11 +225,93 @@ export class ClienteApi {
     return (await this.ecoePorNombre(nombre))?.status;
   }
 
-  /** Archiva las ECOE activas con prefijo `E2E-` que hayan quedado de ejecuciones anteriores. */
+  /** Si la API tiene el borrado definitivo (F27). Se descubre con el primer 404/405 y deja de intentarse. */
+  private static borradoDefinitivo = true;
+
+  /**
+   * Borra definitivamente una ECOE ARCHIVADA (`DELETE /ecoes/archive/<id>`). Devuelve la respuesta sin lanzar.
+   */
+  async borrarDefinitivamente(id: number): Promise<APIResponse> {
+    return this.ctx.delete(`${RAIZ}/ecoes/archive/${id}`);
+  }
+
+  /**
+   * Limpieza de una ECOE: la archiva si hace falta y la borra definitivamente. Si la API no tiene el borrado
+   * (404/405: sin F27) se queda archivada, sin fallar. Un 409 por trabajo en curso se reintenta unos segundos
+   * (salvo con `reintentar = false`).
+   */
+  async descartarEcoe(e: { id: number; status: Ecoe['status'] }, reintentar = true): Promise<void> {
+    if (e.status !== 'ARCHIVED') await this.archivarEcoe(e.id);
+    if (!ClienteApi.borradoDefinitivo) return;
+    for (let intento = 0; ; intento++) {
+      const r = await this.borrarDefinitivamente(e.id);
+      if (r.ok()) return;
+      // Sin F27 la ruta no existe (404 con la ECOE archivada que acabamos de comprobar) o no admite DELETE (405).
+      if (r.status() === 405 || r.status() === 404) {
+        if (r.status() === 405 || (await this.ctx.get(`${RAIZ}/ecoes/archive/${e.id}`)).ok()) ClienteApi.borradoDefinitivo = false;
+        return;
+      }
+      if (r.status() === 409 && (await r.text()).includes('trabajo en curso') && reintentar && intento < 15) {
+        await new Promise((x) => setTimeout(x, 2000));
+        continue;
+      }
+      throw new Error(`Borrar definitivamente la ECOE ${e.id} falló: ${r.status()} ${await r.text()}`);
+    }
+  }
+
+  /** Ejecuta `fn` sobre los elementos de `n` en `n`, en paralelo dentro de cada tanda. */
+  private async enLotes<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {
+    for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn));
+  }
+
+  /**
+   * ¿Tiene la API el borrado definitivo (F27)? Lo prueba con una ECOE propia: la crea, la archiva y la borra.
+   * Sin F27 (404/405) la ECOE queda archivada y la limpieza del test la deja así.
+   */
+  async tieneBorradoDefinitivo(): Promise<boolean> {
+    const ecoe = await this.crearEcoe(generarNombre('f27'));
+    await this.archivarEcoe(ecoe.id);
+    const r = await this.borrarDefinitivamente(ecoe.id);
+    const tiene = r.status() !== 404 && r.status() !== 405;
+    if (!tiene) ClienteApi.borradoDefinitivo = false;
+    return tiene;
+  }
+
+  /**
+   * Limpia lo que hayan dejado ejecuciones anteriores, solo en la organización de la sesión y solo con el formato
+   * de nombre de la batería (`E2E-AAAAMMDD-HHMMSS-…`): archiva las ECOE activas y borra definitivamente las
+   * archivadas (como mucho `MAX_BORRADAS` por pasada, para no alargar el arranque; sin paginar el resto).
+   * Un fallo en una ECOE se avisa y se sigue; no reintenta los 409. Devuelve cuántas activas ha archivado.
+   */
   async limpiarRestos(): Promise<number> {
-    const restos = (await this.listarEcoes()).filter((e) => e.name?.startsWith(PREFIJO));
-    for (const e of restos) await this.archivarEcoe(e.id);
-    return restos.length;
+    const MAX_BORRADAS = 200;
+    const org = await this.organizacionActual();
+    const propia = (e: any) => e.organization?.$ref === org && FORMATO_E2E.test(e.name ?? '');
+    const avisar = (e: Ecoe, accion: string) => (err: unknown) =>
+      console.warn(`Aviso: no se pudo ${accion} la ECOE ${e.id} «${e.name}»: ${(err as Error).message}`);
+
+    const restos = (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).filter(propia).map(aEcoe);
+    let archivadas = 0;
+    for (const e of restos) {
+      try {
+        await this.archivarEcoe(e.id);
+        archivadas++;
+      } catch (err) {
+        avisar(e, 'archivar')(err);
+      }
+    }
+    const viejas = (
+      await this.todasLasPaginas(
+        `${RAIZ}/ecoes/archive`,
+        'Listar ECOE archivadas',
+        (todos) => todos.filter(propia).length >= MAX_BORRADAS,
+      )
+    )
+      .filter(propia)
+      .slice(0, MAX_BORRADAS)
+      .map(aEcoe);
+    await this.enLotes(viejas, 5, (e) => this.descartarEcoe(e, false).catch(avisar(e, 'borrar')));
+    return archivadas;
   }
 
   // ------------------------------------------- recursos genéricos
@@ -254,8 +337,8 @@ export class ClienteApi {
     if (!r.ok() && r.status() !== 404) throw new Error(`Borrar ${uri} falló: ${r.status()}`);
   }
 
-  // Los hijos de una ECOE (áreas, estaciones, bloques, preguntas) quedan con ella al archivarla:
-  // no necesitan limpieza propia. Solo usuarios y organizaciones, que son externos a la ECOE, se borran.
+  // Los hijos de una ECOE (áreas, estaciones, bloques, preguntas) se van con ella al borrarla (o quedan archivados
+  // con ella si la API no tiene F27): no necesitan limpieza propia. Solo usuarios y organizaciones, que son externos a la ECOE, se borran.
 
   async crearArea(ecoe: Ecoe, name: string, code: string): Promise<any> {
     return this.crearRecurso('areas', { ecoe: { $ref: ecoe.uri }, name, code });
@@ -484,7 +567,12 @@ export class ClienteApi {
       `Crear ECOE ${nombre}`,
     );
     const ecoe = aEcoe(await r.json());
-    this.registrar(`archivar ECOE ${nombre}`, () => this.archivarEcoe(ecoe.id));
+    // El test puede haberla archivado o borrado ya: se mira cómo está al terminar.
+    this.registrar(`borrar ECOE ${nombre}`, async () => {
+      if ((await this.ctx.get(`${RAIZ}/ecoes/archive/${ecoe.id}`)).ok()) return this.descartarEcoe({ id: ecoe.id, status: 'ARCHIVED' });
+      const activa = await this.ctx.get(`${RAIZ}/ecoes/${ecoe.id}`);
+      if (activa.ok()) await this.descartarEcoe({ id: ecoe.id, status: (await activa.json()).status });
+    });
     return ecoe;
   }
 }

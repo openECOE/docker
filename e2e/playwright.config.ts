@@ -68,7 +68,7 @@ export default defineConfig({
     { name: 'humo', testDir: './tests/00-humo', dependencies: ['setup'], use: conSesion },
     // La autenticación prueba el formulario de login: NO usa la sesión guardada.
     { name: 'autenticacion', testDir: './tests/01-autenticacion' },
-    { name: 'ecoe-ciclo-de-vida', testDir: './tests/03-ecoe-ciclo-de-vida', dependencies: ['setup'], use: conSesion },
+    { name: 'ecoe-ciclo-de-vida', testDir: './tests/03-ecoe-ciclo-de-vida', dependencies: ['setup', 'setup-evaluadores'], use: conSesion },
     { name: 'version-y-cache', testDir: './tests/16-version-y-cache', dependencies: ['setup'], use: conSesion },
 
     // --- Pendientes (spec f17-pruebas-pantalla), por orden de la tabla ---
