@@ -9,3 +9,6 @@ export function generarNombre(seccion: string): string {
 }
 
 export const PREFIJO = 'E2E-';
+
+/** Formato completo de los nombres que genera la batería: `E2E-AAAAMMDD-HHMMSS-…`. */
+export const FORMATO_E2E = /^E2E-\d{8}-\d{6}-/;
