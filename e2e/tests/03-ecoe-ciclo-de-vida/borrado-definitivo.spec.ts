@@ -25,6 +25,11 @@ const campoNombre = (page: Page) =>
   modalBorrar(page).locator('input[data-testid="ecoe-borrar-nombre"], [data-testid="ecoe-borrar-nombre"] input');
 
 test.describe('ECOE · borrado definitivo', () => {
+  // Contra una API sin F27 (el DELETE definitivo da 404/405 sobre una archivada que existe) no hay nada que probar.
+  test.beforeEach(async ({ api }) => {
+    test.skip(!(await api.tieneBorradoDefinitivo()), 'La API no tiene el borrado definitivo (F27)');
+  });
+
   test('borrar una archivada desde la pantalla: el botón espera al nombre exacto, la API da 404 y el nombre se puede reutilizar', async ({ page, api, nombre }) => {
     const n = nombre('borrar');
     const ecoe = await api.crearEcoe(n);
@@ -112,9 +117,7 @@ test.describe('ECOE · borrado definitivo', () => {
   test.describe('evaluador', () => {
     test.use({ storageState: EVALUADORES.conRol.estado });
 
-    test('no puede borrar ni exportar una archivada (403) y no ve la acción', async ({ page, api, nombre, baseURL, permitirConsola }) => {
-      // Un 403 esperado de la API aparece como error de consola del navegador.
-      permitirConsola(/Failed to load resource/);
+    test('no puede borrar ni exportar una archivada (403) y no ve la acción', async ({ page, api, nombre, baseURL }) => {
       const ecoe = await api.crearEcoe(nombre('borrar'));
       await api.archivarEcoe(ecoe.id);
 
@@ -129,12 +132,22 @@ test.describe('ECOE · borrado definitivo', () => {
       // La ECOE sigue archivada.
       expect((await api.peticiones.get(`${RAIZ}/ecoes/archive/${ecoe.id}`)).status()).toBe(200);
 
-      // En pantalla, el evaluador no tiene la acción en ninguna tarjeta archivada.
+      // En pantalla: primero se comprueba que la portada del evaluador ha cargado (la API ha respondido la lista).
+      const lista = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/v1\/ecoes(\?|$)/.test(r.url()));
       await page.goto('/ecoe');
-      await page.waitForLoadState('networkidle');
+      expect((await lista).ok()).toBe(true);
+      await expect(page).toHaveURL(/\/ecoe$/);
+
+      // Si el evaluador puede abrir las archivadas, la acción no sale en ninguna tarjeta; si no puede, se comprueba.
       const verArchivadas = page.getByRole('button', { name: 'Mostrar ECOES Archivadas' });
-      if (await verArchivadas.isVisible()) await verArchivadas.click();
-      await page.waitForLoadState('networkidle');
+      if ((await verArchivadas.count()) > 0) {
+        const archivadas = page.waitForResponse((r) => /\/api\/v1\/ecoes\/archive(\?|$)/.test(r.url()));
+        await verArchivadas.click();
+        await archivadas;
+        await page.waitForLoadState('networkidle');
+      } else {
+        await expect(verArchivadas).toHaveCount(0);
+      }
       await expect(page.getByTestId('ecoe-borrar-definitivo')).toHaveCount(0);
     });
   });

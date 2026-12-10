@@ -1,5 +1,5 @@
 import { APIRequestContext, APIResponse, request } from '@playwright/test';
-import { PREFIJO } from './nombre';
+import { FORMATO_E2E, generarNombre } from './nombre';
 
 const RAIZ = '/backend/api/v1';
 
@@ -115,7 +115,7 @@ export class ClienteApi {
    * Termina con una página incompleta, al leer `X-Total-Count` elementos o con un 404 en una página > 1
    * (Flask-Potion responde 404, no una lista vacía, al pedir una página que no existe). Un 404 en la página 1 es un error.
    */
-  private async todasLasPaginas(ruta: string, accion: string): Promise<any[]> {
+  private async todasLasPaginas(ruta: string, accion: string, hasta?: (todos: any[]) => boolean): Promise<any[]> {
     const POR_PAGINA = 200;
     const todos: any[] = [];
     for (let pagina = 1; ; pagina++) {
@@ -125,6 +125,7 @@ export class ClienteApi {
       await this.ok(r, accion);
       const datos: any[] = await r.json();
       todos.push(...datos);
+      if (hasta?.(todos)) return todos;
       const total = Number(r.headers()['x-total-count']);
       if (datos.length < POR_PAGINA || (Number.isFinite(total) && todos.length >= total)) return todos;
     }
@@ -236,9 +237,10 @@ export class ClienteApi {
 
   /**
    * Limpieza de una ECOE: la archiva si hace falta y la borra definitivamente. Si la API no tiene el borrado
-   * (404/405: sin F27) se queda archivada, sin fallar. Un 409 por trabajo en curso se reintenta unos segundos.
+   * (404/405: sin F27) se queda archivada, sin fallar. Un 409 por trabajo en curso se reintenta unos segundos
+   * (salvo con `reintentar = false`).
    */
-  async descartarEcoe(e: { id: number; status: Ecoe['status'] }): Promise<void> {
+  async descartarEcoe(e: { id: number; status: Ecoe['status'] }, reintentar = true): Promise<void> {
     if (e.status !== 'ARCHIVED') await this.archivarEcoe(e.id);
     if (!ClienteApi.borradoDefinitivo) return;
     for (let intento = 0; ; intento++) {
@@ -249,7 +251,7 @@ export class ClienteApi {
         if (r.status() === 405 || (await this.ctx.get(`${RAIZ}/ecoes/archive/${e.id}`)).ok()) ClienteApi.borradoDefinitivo = false;
         return;
       }
-      if (r.status() === 409 && (await r.text()).includes('trabajo en curso') && intento < 15) {
+      if (r.status() === 409 && (await r.text()).includes('trabajo en curso') && reintentar && intento < 15) {
         await new Promise((x) => setTimeout(x, 2000));
         continue;
       }
@@ -263,17 +265,53 @@ export class ClienteApi {
   }
 
   /**
-   * Limpia lo que hayan dejado ejecuciones anteriores: archiva las ECOE activas con prefijo `E2E-` y borra
-   * definitivamente las archivadas `E2E-…` (como mucho `MAX_BORRADAS` por pasada, para no alargar el arranque).
-   * Devuelve cuántas activas ha archivado.
+   * ¿Tiene la API el borrado definitivo (F27)? Lo prueba con una ECOE propia: la crea, la archiva y la borra.
+   * Sin F27 (404/405) la ECOE queda archivada y la limpieza del test la deja así.
+   */
+  async tieneBorradoDefinitivo(): Promise<boolean> {
+    const ecoe = await this.crearEcoe(generarNombre('f27'));
+    await this.archivarEcoe(ecoe.id);
+    const r = await this.borrarDefinitivamente(ecoe.id);
+    const tiene = r.status() !== 404 && r.status() !== 405;
+    if (!tiene) ClienteApi.borradoDefinitivo = false;
+    return tiene;
+  }
+
+  /**
+   * Limpia lo que hayan dejado ejecuciones anteriores, solo en la organización de la sesión y solo con el formato
+   * de nombre de la batería (`E2E-AAAAMMDD-HHMMSS-…`): archiva las ECOE activas y borra definitivamente las
+   * archivadas (como mucho `MAX_BORRADAS` por pasada, para no alargar el arranque; sin paginar el resto).
+   * Un fallo en una ECOE se avisa y se sigue; no reintenta los 409. Devuelve cuántas activas ha archivado.
    */
   async limpiarRestos(): Promise<number> {
     const MAX_BORRADAS = 200;
-    const restos = (await this.listarEcoes()).filter((e) => e.name?.startsWith(PREFIJO));
-    for (const e of restos) await this.archivarEcoe(e.id);
-    const archivadas = (await this.listarArchivadas()).filter((e) => e.name?.startsWith(PREFIJO)).slice(0, MAX_BORRADAS);
-    await this.enLotes(archivadas, 5, (e) => this.descartarEcoe({ id: e.id, status: 'ARCHIVED' }));
-    return restos.length;
+    const org = await this.organizacionActual();
+    const propia = (e: any) => e.organization?.$ref === org && FORMATO_E2E.test(e.name ?? '');
+    const avisar = (e: Ecoe, accion: string) => (err: unknown) =>
+      console.warn(`Aviso: no se pudo ${accion} la ECOE ${e.id} «${e.name}»: ${(err as Error).message}`);
+
+    const restos = (await this.todasLasPaginas(`${RAIZ}/ecoes`, 'Listar ECOE')).filter(propia).map(aEcoe);
+    let archivadas = 0;
+    for (const e of restos) {
+      try {
+        await this.archivarEcoe(e.id);
+        archivadas++;
+      } catch (err) {
+        avisar(e, 'archivar')(err);
+      }
+    }
+    const viejas = (
+      await this.todasLasPaginas(
+        `${RAIZ}/ecoes/archive`,
+        'Listar ECOE archivadas',
+        (todos) => todos.filter(propia).length >= MAX_BORRADAS,
+      )
+    )
+      .filter(propia)
+      .slice(0, MAX_BORRADAS)
+      .map(aEcoe);
+    await this.enLotes(viejas, 5, (e) => this.descartarEcoe(e, false).catch(avisar(e, 'borrar')));
+    return archivadas;
   }
 
   // ------------------------------------------- recursos genéricos

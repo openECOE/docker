@@ -86,6 +86,10 @@ UAT de forma explícita.
   falle. Las ECOE se **archivan y se borran definitivamente** (`DELETE /ecoes/archive/<id>`); si la
   API no tiene F27 (404/405) se quedan archivadas, sin fallar. Lo que quede de una ejecución rota
   se archiva y se borra (hasta 200 archivadas) en el `setup` de la siguiente.
+  El `setup` solo toca la organización de la sesión y los nombres con el formato de la batería
+  (`E2E-AAAAMMDD-HHMMSS-…`); un fallo en una ECOE se avisa y se sigue, y no reintenta los 409.
+  Los tests de `borrado-definitivo.spec.ts` se saltan solos si la API no tiene F27 (el `DELETE
+  /ecoes/archive/<id>` da 404/405 sobre una archivada que existe).
 - **Vigilancia de la página (automática en todos los tests):** el test falla si hay errores de
   consola, excepciones de la página o respuestas 5xx. Lista blanca global y documentada
   (`fixtures/index.ts`): solo `NotAllowedError: play() failed` (sonido sin interacción). Un caso
