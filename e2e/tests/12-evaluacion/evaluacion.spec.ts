@@ -136,6 +136,53 @@ test.describe('evaluación · evaluador sin rol', () => {
     expect((await respuestas(api, c, ana)).total).toBe(4);
   });
 
+  // f26. Reproduce en local el fallo que en UAT rompe el paso 8 del recorrido completo. Se responde a Ana y se pulsa «siguiente»
+  // sin esperar a que terminen sus guardados: el `POST /answers` de Ana sigue en vuelo. Cuando termina, el componente de la
+  // pregunta se vuelve a atar a la respuesta de Ana y el clic sobre Beto la modifica (PATCH sobre la respuesta de Ana): la nota de
+  // Ana queda sobrescrita y Beto se queda sin respuestas. En local los guardados son tan rápidos que no se ve; por eso se emula la
+  // latencia de red de UAT (40 ms) con CDP. `Network.emulateNetworkConditions` solo existe en Chromium, el navegador de la batería.
+  test('pasar al siguiente estudiante mientras se guarda la respuesta del anterior no toca las del anterior ni pierde las del siguiente', async ({
+    page,
+    api,
+    nombre,
+  }) => {
+    const c = await preparar(api, nombre, 'sinRol');
+    const [ana, beto] = c.estudiantes;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: -1, uploadThroughput: -1 });
+    await abrirEvaluacion(page, c);
+    await expect(page.getByText('ALONSO, ANA')).toBeVisible();
+
+    await unica(page, 'Opción 2').click();
+    await rango(page, 4).click();
+    // «Siguiente» sin esperar a que se guarden las respuestas de Ana.
+    await alumnoSiguiente(page).click();
+    await expect(page.getByText('BRAVO, BETO')).toBeVisible();
+    await unica(page, 'Opción 1').click();
+    await rango(page, 2).click();
+
+    await expect.poll(async () => (await respuestas(api, c, beto)).total, { timeout: 15_000 }).toBe(2);
+    await expect.poll(async () => (await respuestas(api, c, ana)).total, { timeout: 15_000 }).toBe(2);
+
+    // Las de Beto son suyas.
+    const b = (await respuestas(api, c, beto)).porTipo;
+    expect([b.radio.points, b.range.points]).toEqual([0, 2]);
+    expect(b.radio.schema.selected).toMatchObject({ id_option: 1 });
+    expect(b.range.schema.selected).toBe(2);
+    // Las de Ana no han cambiado: mismos puntos y mismas opciones.
+    const a = (await respuestas(api, c, ana)).porTipo;
+    expect([a.radio.points, a.range.points]).toEqual([3, 4]);
+    expect(a.radio.schema.selected).toMatchObject({ id_option: 2, points: 3 });
+    expect(a.range.schema.selected).toBe(4);
+    // Y todas las respuestas de la estación pertenecen a su estudiante.
+    const todas = await api.listarRecurso('answers', { station: c.estacionIds[0] });
+    expect(todas).toHaveLength(4);
+    for (const r of todas) {
+      expect(JSON.stringify(r.student)).toMatch(new RegExp(`/students/(${idDe(ana)}|${idDe(beto)})\\b`));
+    }
+  });
+
   test('cambiar una respuesta ya guardada actualiza sus puntos sin duplicarla', async ({ page, api, nombre }) => {
     const c = await preparar(api, nombre, 'sinRol');
     const ana = c.estudiantes[0];
