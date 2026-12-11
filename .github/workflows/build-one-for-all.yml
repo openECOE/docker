@@ -64,21 +64,86 @@ jobs:
             type=pep440,pattern={{version}},event=tag
             type=ref,event=branch
 
-      - name: Determine release tag based on GitHub event
+      # Con un tag, la versión de los componentes es la que publican la API y la WebUI
+      # (metadata-action con type=pep440: v1.1.0 -> 1.1.0, v1.2.0-rc.1 -> 1.2.0rc1).
+      # Con una rama, las imágenes de siempre (:latest en master, :<rama> en el resto).
+      - name: Calcular versiones y etiquetas
         id: set_tag
         shell: bash
         env:
-          INPUT_BRANCH: ${{ github.ref_name }}
+          META_VERSION: ${{ steps.meta.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$GITHUB_REF" == "refs/heads/master" ]]; then
-            TAG="latest"
+          valido='^[A-Za-z0-9._-]{1,128}$'
+          commit="${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            es_tag=true
+            version="$META_VERSION"
+            if [ -z "$version" ]; then
+              echo "::error::docker/metadata-action no ha dado versión para el tag ${GITHUB_REF_NAME}"
+              exit 1
+            fi
+            sin_v="${GITHUB_REF_NAME#v}"
+            api_version="$version"
+            webui_version="$version"
+            etiquetas=("$version")
+            if [ "$sin_v" != "$version" ]; then etiquetas+=("$sin_v"); fi
+            fija="${GITHUB_REF_NAME}-${commit}"
+            etiquetas+=("$fija")
           else
-            TAG="${GITHUB_REF_NAME}"
+            es_tag=false
+            if [[ "$GITHUB_REF" == "refs/heads/master" ]]; then
+              principal="latest"
+            else
+              principal="${GITHUB_REF_NAME//\//-}"
+            fi
+            api_version="$principal"
+            webui_version="$principal"
+            fija="${GITHUB_REF_NAME//\//-}-${commit}"
+            etiquetas=("$principal" "$fija")
           fi
-          echo "tag"=$TAG >> $GITHUB_OUTPUT
-          # Etiqueta fija (no se reescribe) para poder desplegar una versión concreta: <rama>-<commit>
-          echo "fixed=${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
-          echo "commit=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          for valor in "$api_version" "$webui_version" "${etiquetas[@]}"; do
+            [[ "$valor" =~ $valido ]] || { echo "::error::Versión o etiqueta no válida: $valor"; exit 1; }
+          done
+          {
+            echo "es_tag=$es_tag"
+            echo "api_version=$api_version"
+            echo "webui_version=$webui_version"
+            echo "commit=$commit"
+            echo "tags<<EOF_TAGS"
+            for e in "${etiquetas[@]}"; do echo "${IMAGE_NAME}:$e"; done
+            echo "EOF_TAGS"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### One-for-all"
+            echo "- API: \`openecoe/api:${api_version}\`"
+            echo "- WebUI: \`openecoe/webui:${webui_version}\`"
+            if [ "$EVENT_NAME" = "pull_request" ]; then echo "- Etiquetas (no se publican en un pull request):"; else echo "- Etiquetas publicadas:"; fi
+            for e in "${etiquetas[@]}"; do echo "  - \`${IMAGE_NAME}:$e\`"; done
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+      # La API y la WebUI publican con el mismo tag, en sus propios workflows: se espera a sus imágenes.
+      - name: Esperar a las imágenes de la API y la WebUI
+        if: steps.set_tag.outputs.es_tag == 'true'
+        shell: bash
+        env:
+          API_VERSION: ${{ steps.set_tag.outputs.api_version }}
+          WEBUI_VERSION: ${{ steps.set_tag.outputs.webui_version }}
+        run: |
+          pendientes=""
+          for _ in $(seq 1 80); do
+            pendientes=""
+            for imagen in "openecoe/api:${API_VERSION}" "openecoe/webui:${WEBUI_VERSION}"; do
+              docker manifest inspect "$imagen" >/dev/null 2>&1 || pendientes="$pendientes $imagen"
+            done
+            [ -z "$pendientes" ] && break
+            echo "Aún no están en Docker Hub:${pendientes}; se reintenta en 30 s."
+            sleep 30
+          done
+          if [ -n "$pendientes" ]; then
+            echo "::error::No aparecieron en 40 minutos:${pendientes}. ¿Han terminado los builds del tag en la API y la WebUI?"
+            exit 1
+          fi
 
       # Build and push Docker image with Buildx (don't push on PR)
       # https://github.com/docker/build-push-action
@@ -89,13 +154,11 @@ jobs:
           context: .
           file: ./Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            openecoe/one-for-all:${{ steps.set_tag.outputs.tag }}
-            openecoe/one-for-all:${{ steps.set_tag.outputs.fixed }}
+          tags: ${{ steps.set_tag.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
-            API_VERSION=${{ steps.set_tag.outputs.tag }}
-            WEBUI_VERSION=${{ steps.set_tag.outputs.tag }}
+            API_VERSION=${{ steps.set_tag.outputs.api_version }}
+            WEBUI_VERSION=${{ steps.set_tag.outputs.webui_version }}
             GIT_COMMIT=${{ steps.set_tag.outputs.commit }}
