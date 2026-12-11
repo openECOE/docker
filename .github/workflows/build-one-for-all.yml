@@ -73,8 +73,9 @@ jobs:
         env:
           META_VERSION: ${{ steps.meta.outputs.version }}
           EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          valido='^[A-Za-z0-9._-]{1,128}$'
+          valido='^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
           commit="${GITHUB_SHA::7}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             es_tag=true
@@ -92,14 +93,13 @@ jobs:
             etiquetas+=("$fija")
           else
             es_tag=false
-            if [[ "$GITHUB_REF" == "refs/heads/master" ]]; then
-              principal="latest"
-            else
-              principal="${GITHUB_REF_NAME//\//-}"
-            fi
+            # En un pull request, la rama es la de destino (GITHUB_REF_NAME sería «23/merge»).
+            if [ "$EVENT_NAME" = "pull_request" ]; then rama="$BASE_REF"; else rama="$GITHUB_REF_NAME"; fi
+            rama="${rama//\//-}"
+            if [ "$rama" = "master" ]; then principal="latest"; else principal="$rama"; fi
             api_version="$principal"
             webui_version="$principal"
-            fija="${GITHUB_REF_NAME//\//-}-${commit}"
+            fija="${rama}-${commit}"
             etiquetas=("$principal" "$fija")
           fi
           for valor in "$api_version" "$webui_version" "${etiquetas[@]}"; do
@@ -118,7 +118,7 @@ jobs:
             echo "### One-for-all"
             echo "- API: \`openecoe/api:${api_version}\`"
             echo "- WebUI: \`openecoe/webui:${webui_version}\`"
-            if [ "$EVENT_NAME" = "pull_request" ]; then echo "- Etiquetas (no se publican en un pull request):"; else echo "- Etiquetas publicadas:"; fi
+            if [ "$EVENT_NAME" = "pull_request" ]; then echo "- Etiquetas (no se publican en un pull request):"; else echo "- Etiquetas a publicar:"; fi
             for e in "${etiquetas[@]}"; do echo "  - \`${IMAGE_NAME}:$e\`"; done
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
@@ -131,16 +131,24 @@ jobs:
           WEBUI_VERSION: ${{ steps.set_tag.outputs.webui_version }}
         run: |
           pendientes=""
-          for _ in $(seq 1 80); do
+          errores=""
+          for intento in $(seq 1 80); do
             pendientes=""
+            errores=""
             for imagen in "openecoe/api:${API_VERSION}" "openecoe/webui:${WEBUI_VERSION}"; do
-              docker manifest inspect "$imagen" >/dev/null 2>&1 || pendientes="$pendientes $imagen"
+              if ! salida=$(docker manifest inspect "$imagen" 2>&1 >/dev/null); then
+                pendientes="$pendientes $imagen"
+                errores="${errores}${imagen}: ${salida}"$'\n'
+              fi
             done
             [ -z "$pendientes" ] && break
+            [ "$intento" -lt 80 ] || break
             echo "Aún no están en Docker Hub:${pendientes}; se reintenta en 30 s."
             sleep 30
           done
           if [ -n "$pendientes" ]; then
+            echo "Último error de docker manifest inspect:"
+            echo "$errores"
             echo "::error::No aparecieron en 40 minutos:${pendientes}. ¿Han terminado los builds del tag en la API y la WebUI?"
             exit 1
           fi
