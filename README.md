@@ -243,6 +243,13 @@ docker-compose pull && docker-compose up
 
 Esto descargará la imagen de Docker del repositorio de Docker Hub y ejecutará la aplicación utilizando Docker Compose.
 
+## Publicar una versión
+
+1. Poner el tag `vX.Y.Z` (o `vX.Y.Z-rc.N`) en los repositorios de la API y de la WebUI: cada uno publica su imagen con la versión normalizada (`v1.1.0` → `1.1.0`, `v1.2.0-rc.1` → `1.2.0rc1`).
+2. Después, poner el mismo tag en este repositorio. El workflow espera (hasta 40 min) a que existan `openecoe/api:<versión>` y `openecoe/webui:<versión>` y construye la one-for-all con ellas. Si se pone a la vez que los otros dos, también funciona gracias a la espera.
+
+La imagen se publica como `openecoe/one-for-all:<versión>`, `openecoe/one-for-all:<tag sin la v>` (si es distinta) y `openecoe/one-for-all:<tag>-<commit>`. Con un tag nunca se publica `latest`.
+
 ## Contribución
 
 Si deseas contribuir a este proyecto, por favor envía un pull request con tus cambios.
